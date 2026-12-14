@@ -1,5 +1,7 @@
 # 05 · Meshy Görsel Listesi
 
+> **Durum (2026-12-14):** 8 model üretildi ve `assets/meshy/` klasörüne kondu. Ayrıntılar ve ön izleme: [assets/meshy/README.md](../assets/meshy/README.md).
+
 > 8 görsel, hepsi aynı malzeme ve stilde. Siz Meshy'de üretip `.glb` dosyasını indirirsiniz. Işığı, açıyı ve PNG çıktılarını ben ayarlarım.
 
 ## Adım adım (her görsel için aynı)
