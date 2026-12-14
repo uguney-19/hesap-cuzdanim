@@ -1,13 +1,15 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { AppState as RNAppState, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { RequireUnlocked } from '@/components/guards';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { AppText, Toggle } from '@/components/ui';
 import { Colors, Fonts, Radius } from '@/constants/theme';
+import { CARD_HOUR, DAILY_HOUR } from '@/lib/reminders';
+import { permission, requestPermission, type Permission } from '@/notify/notify';
 import { useAppState } from '@/state/app-state';
 
 export default function AyarlarScreen() {
@@ -19,12 +21,32 @@ export default function AyarlarScreen() {
 }
 
 /**
- * Ayarlar (tasarım 15). Yalnızca çalışan ayarlar var; bildirimler, dışa aktarma ve yedek
- * kendi dilimleriyle gelecek.
+ * Ayarlar (tasarım 15). Yalnızca çalışan ayarlar var; dışa aktarma ve yedek kendi dilimleriyle gelecek.
  */
 function Settings() {
-  const { settings, setHideAmounts, biometric, biometricSupported, setBiometricEnabled } = useAppState();
+  const { settings, setHideAmounts, updateSetting, biometric, biometricSupported, setBiometricEnabled } = useAppState();
   const [bioError, setBioError] = useState('');
+  const [perm, setPerm] = useState<{ status: Permission; canAskAgain: boolean } | null>(null);
+
+  // İzin telefon ayarlarından değişmiş olabilir: ekrana her dönüşte yeniden bak.
+  const refreshPerm = useCallback(() => {
+    permission().then(setPerm);
+  }, []);
+  useEffect(() => {
+    refreshPerm();
+    const sub = RNAppState.addEventListener('change', (s) => s === 'active' && refreshPerm());
+    return () => sub.remove();
+  }, [refreshPerm]);
+
+  const askPermission = async () => {
+    if (perm?.canAskAgain) {
+      await requestPermission();
+      refreshPerm();
+    } else {
+      Linking.openSettings();
+    }
+  };
+  const web = Platform.OS === 'web';
 
   return (
     <SafeAreaView style={styles.root}>
@@ -59,6 +81,43 @@ function Settings() {
           />
         </Section>
 
+        <Section label="BİLDİRİMLER">
+          {web ? (
+            <InfoRow text="Web ön izlemesinde bildirim yok; telefonda çalışır." />
+          ) : perm && perm.status !== 'granted' ? (
+            <NavRow
+              title="Bildirimlere izin ver"
+              sub={perm.canAskAgain ? 'Hatırlatmalar için gerekli' : 'İzin kapalı. Telefon ayarlarından açabilirsin.'}
+              onPress={askPermission}
+            />
+          ) : null}
+          <ToggleRow
+            title="Kart son ödeme"
+            sub={`3 gün önce ve son gün, saat ${CARD_HOUR}:00`}
+            value={settings.notifyPayments}
+            onChange={(v) => updateSetting('notifyPayments', v)}
+          />
+          <ToggleRow
+            title="Hesap kesimi"
+            sub="Kesimden bir gün önce"
+            value={settings.notifyStatement}
+            onChange={(v) => updateSetting('notifyStatement', v)}
+          />
+          <ToggleRow
+            title="Bütçe uyarısı"
+            sub="Kategori %80'e gelince ve aşınca"
+            value={settings.notifyBudget}
+            onChange={(v) => updateSetting('notifyBudget', v)}
+          />
+          <ToggleRow
+            title="Günlük hatırlatma"
+            sub={`Her akşam ${DAILY_HOUR}:00; o gün işlem eklediysen gelmez`}
+            value={settings.notifyDaily}
+            onChange={(v) => updateSetting('notifyDaily', v)}
+            last
+          />
+        </Section>
+
         <Section label="VERİLER">
           <NavRow
             title="Tüm verilerimi sil"
@@ -85,6 +144,14 @@ function Section({ label, children }: { label: string; children: ReactNode }) {
         {label}
       </AppText>
       <View style={styles.group}>{children}</View>
+    </View>
+  );
+}
+
+function InfoRow({ text }: { text: string }) {
+  return (
+    <View style={[styles.row, styles.divider]}>
+      <AppText style={[styles.sub, { flex: 1 }]}>{text}</AppText>
     </View>
   );
 }

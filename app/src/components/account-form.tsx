@@ -7,6 +7,7 @@ import { IconPaths, LineIcon } from '@/components/line-icon';
 import { AppText, Button } from '@/components/ui';
 import { Colors, Fonts, Radius } from '@/constants/theme';
 import { formatPlain, parseTL } from '@/lib/money';
+import { requestPermission } from '@/notify/notify';
 import { useAppState, type Account, type AccountType } from '@/state/app-state';
 
 const TYPES: { id: AccountType; label: string; name: string; amountLabel: string }[] = [
@@ -65,7 +66,12 @@ export function AccountForm({ mode, account }: { mode: 'onboarding' | 'add' | 'e
     if (!nameTouched) setName(t.name);
   };
 
-  const done = () => (onboarding ? router.replace('/ana-sayfa') : router.back());
+  const done = () => {
+    if (!onboarding) return router.back();
+    // Kurulumun sonunda bir kez: kart ödemelerini hatırlatabilmek için bildirim izni (Android 13+ sorar).
+    requestPermission().catch(() => {});
+    router.replace('/ana-sayfa');
+  };
 
   return (
     <SafeAreaView style={styles.root}>

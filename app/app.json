@@ -49,6 +49,14 @@
         {
           "faceIDPermission": "Akçe kilidini Face ID ile açmak için kullanılır."
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/notification-icon.png",
+          "color": "#D6B676",
+          "defaultChannel": "hatirlatmalar"
+        }
       ]
     ],
     "experiments": {

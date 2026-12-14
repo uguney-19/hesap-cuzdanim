@@ -7,7 +7,10 @@ import { deleteTransaction, insertTransaction, listTransactions, updateTransacti
 import { authenticateBiometric, biometricAvailable } from '@/storage/biometric';
 import { listBudgets, replaceBudgets, type Budget } from '@/storage/budgets';
 import { catchUpRecurring, deleteRecurring, insertRecurring, listRecurring, updateRecurring, type RecurringRule } from '@/storage/recurring';
-import { localDate } from '@/lib/ledger';
+import { localDate, monthKey } from '@/lib/ledger';
+import { budgetAlerts, planReminders } from '@/lib/reminders';
+import { categoryById } from '@/constants/categories';
+import { cancelAll as cancelAllNotifications, notifyNow, syncReminders } from '@/notify/notify';
 import { openDb, wipeDb } from '@/storage/db';
 import { clearPin, getBiometricPref, hasPin, resetFailures, savePin, setBiometricPref, verifyPin, type VerifyResult } from '@/storage/pin';
 import { DEFAULT_SETTINGS, loadSettings, saveSetting, type Settings } from '@/storage/settings';
@@ -47,6 +50,7 @@ type Ctx = {
   saveBudgets: (b: Budget[]) => Promise<void>;
   settings: Settings;
   setHideAmounts: (v: boolean) => Promise<void>;
+  updateSetting: (key: keyof Settings, v: boolean) => Promise<void>;
   /** Cihazda parmak izi / yüz tanıma kurulu mu. */
   biometricSupported: boolean;
   /** Açarken önce biyometrik doğrulama ister; başarısızsa false döner, ayar değişmez. */
@@ -114,6 +118,24 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     return () => sub.remove();
   }, []);
 
+  // Bildirim planı: kilit açıkken veri ya da ayar değişince baştan kurulur (kısa gecikmeyle, art arda değişiklikler tek seferde).
+  useEffect(() => {
+    if (status !== 'unlocked') return;
+    const t = setTimeout(() => {
+      const now = new Date();
+      const plan = planReminders({
+        cards: accounts.filter((a) => a.type === 'kart'),
+        txs: transactions,
+        prefs: { payments: settings.notifyPayments, statement: settings.notifyStatement, daily: settings.notifyDaily, budget: settings.notifyBudget },
+        hideAmounts: settings.hideAmounts,
+        today: localDate(now),
+        nowMinutes: now.getHours() * 60 + now.getMinutes(),
+      });
+      syncReminders(plan).catch((e) => console.warn('[Akçe] bildirimler kurulamadı', e));
+    }, 800);
+    return () => clearTimeout(t);
+  }, [status, accounts, transactions, settings]);
+
   const loadData = useCallback(async () => {
     if (!db) return;
     // Vakti gelen tekrarlar (kira, maaş, abonelik) önce işleme dönüşür.
@@ -177,6 +199,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       if (!db) return;
       const saved = await insertTransaction(db, tx);
       setTransactions((prev) => [saved, ...prev]);
+      // Bütçe eşiği (%80 ya da limit) bu işlemle geçildiyse bir kez haber ver.
+      if (settings.notifyBudget && budgets.length > 0 && tx.kind === 'gider') {
+        const month = monthKey(localDate());
+        const alerts = budgetAlerts(budgets, transactions, [saved, ...transactions], month, (c) => categoryById(c).label, settings.hideAmounts);
+        for (const a of alerts) notifyNow(a.title, a.body).catch(() => {});
+      }
       if (opts?.repeatMonthly && tx.kind !== 'transfer') {
         const rule = await insertRecurring(db, {
           accountId: tx.accountId,
@@ -225,6 +253,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       await saveSetting(db, 'hideAmounts', v);
       setSettings((prev) => ({ ...prev, hideAmounts: v }));
     },
+    updateSetting: async (key, v) => {
+      if (!db) return;
+      await saveSetting(db, key, v);
+      setSettings((prev) => ({ ...prev, [key]: v }));
+    },
     biometricSupported,
     setBiometricEnabled: async (v) => {
       if (v && !(biometricSupported && (await authenticateBiometric()))) return false;
@@ -239,6 +272,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     wipeAll: async () => {
       if (db) await wipeDb(db);
       await clearPin();
+      await cancelAllNotifications().catch(() => {});
       setDb(null);
       setAccounts([]);
       setTransactions([]);

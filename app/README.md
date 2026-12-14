@@ -32,7 +32,7 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 | Hesap detayı | `src/app/hesap/[id].tsx` | Bakiye (kartta borç, limit çubuğu), hareketler, "Borç öde", "Harcama/İşlem ekle", hesabı sil (onaylı) |
 | Hesap düzenle | `src/app/hesap-duzenle/[id].tsx` | Ad, açılış bakiyesi/limit, kartta kesim ve son ödeme günü; tür değişmez |
 | Raporlar | `src/app/raporlar.tsx` | Ana sayfadaki ay kartından açılır. 6 aylık gider trendi (çubuğa dokununca o ay), kategori dağılımı, gelir-gider dengesi, önümüzdeki 6 ayın taksiti. Her kartın altında tek cümlelik içgörü |
-| Ayarlar | `src/app/ayarlar.tsx` | Ana sayfadaki dişli simgesinden. PIN'i değiştir, parmak iziyle aç (cihazda varsa; açarken parmak izi doğrulanır), tutarları gizle, tüm verilerimi sil |
+| Ayarlar | `src/app/ayarlar.tsx` | Ana sayfadaki dişli simgesinden. PIN'i değiştir, parmak iziyle aç (cihazda varsa; açarken parmak izi doğrulanır), tutarları gizle, bildirimler (4 ayrı anahtar, izin yoksa "Bildirimlere izin ver"), tüm verilerimi sil |
 | PIN değiştir | `src/app/pin-degistir.tsx` | Mevcut PIN → yeni PIN → tekrar. Yanlış deneme sayacı ve bekleme süresi kilit ekranıyla ortak |
 | Verileri sil | `src/app/verileri-sil.tsx` | Ayarlardan ve kilit ekranındaki "PIN'imi unuttum"dan. "SİL" yazınca veritabanı dosyası, anahtarı ve PIN silinir, uygulama tanıtıma döner |
 | Bütçe düzenle | `src/app/butce.tsx` | Her gider kategorisine aylık limit; "Öneri · geçen ay" ipucu, boşları son 3 ayın ortalamasıyla doldurma, aylık toplam |
@@ -64,6 +64,17 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 - Ortalama: içinde gider olan, bitmiş aylar (bu ay yarım olduğu için girmez), son 6 ay.
 - Kategori listesi en çok 6 satır; fazlası "Diğer"de toplanır. Tek renk: kategori ikon ve adıyla ayırt edilir.
 - İçgörüler: ortalamaya göre fark; geçen aya göre en çok artan kategori (en az 100 TL), yoksa en büyük pay; gelirin yüzde kaçının harcandığı. Türkçe ekler (Market'te, Kafe'de, %30'u) kurala göre.
+
+### Bildirimler (`src/lib/reminders.ts`, `src/notify/`)
+
+- Yerel bildirim; sunucu yok, veri cihazdan çıkmaz. İzin, ilk hesap eklenince bir kez istenir (Android 13+); sonra Ayarlar'dan.
+- **Kart son ödeme:** sıradaki ödemenin 3 gün öncesi ve son günü, 10:00. Borç ve asgari tutar yazar (dönem açıksa "tahmini"). Ödenince kalkar.
+- **Hesap kesimi:** kesimden bir gün önce 10:00; açık dönemde o ana kadarki harcama.
+- **Bütçe uyarısı:** işlem eklenince kategori %80'i ya da limiti yeni geçtiyse hemen, eşik başına bir kez.
+- **Günlük hatırlatma:** 21:00, önümüzdeki 14 gün; o gün işlem eklendiyse o günün hatırlatması gelmez. Uygulama 14 gün açılmazsa durur.
+- Plan kilit açıkken veri ya da ayar değişince baştan kurulur (eskiler silinir). Saatler yaklaşık (Android "best effort"; tam saat izni istenmez).
+- "Tutarları gizle" açıksa bildirim metninde tutar yazılmaz (kilit ekranında görünür).
+- Bildirim simgesi `assets/images/notification-icon.png` (beyaz, saydam zemin; `app.json` eklentisinde).
 
 ### Tutarları gizle
 
@@ -113,5 +124,4 @@ npx expo start --dev-client
 ## Henüz olmayanlar
 
 - Arama/filtre, kullanıcı kategorileri.
-- Bildirimler (bütçe %80 uyarısı dahil).
 - Şifreli yedek dosyası dışa/içe aktarma.
