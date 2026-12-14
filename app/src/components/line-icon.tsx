@@ -27,4 +27,5 @@ export const IconPaths = {
   kalem: 'M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16zM13.5 6.5l4 4',
   cop: 'M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5',
   sag: 'M9 6l6 6-6 6',
+  tekrar: 'M19 12a7 7 0 1 1-2-4.9M19 4v4h-4',
 } as const;

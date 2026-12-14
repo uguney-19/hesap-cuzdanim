@@ -75,6 +75,7 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
   const [date, setDate] = useState(editing?.date ?? today);
   const [note, setNote] = useState(editing?.note ?? '');
   const [installments, setInstallments] = useState(editing?.installments ?? 1);
+  const [repeat, setRepeat] = useState(false);
   const [panel, setPanel] = useState<Panel>('tuslar');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -93,6 +94,8 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
   const canInstall = kind === 'gider' && accounts.find((a) => a.id === accountId)?.type === 'kart';
   const effInstallments = canInstall ? installments : 1;
   const installmentText = (n: number) => (n === 1 ? 'Peşin' : `${n} taksit`);
+  // Tekrar: yalnızca yeni gider/gelirde (taksitli harcama tekrarlanmaz). Kurallar Planla'dan yönetilir.
+  const canRepeat = !editing && kind !== 'transfer' && effInstallments === 1;
   const canSave =
     !saving &&
     kurus > 0 &&
@@ -120,7 +123,7 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
       installments: effInstallments,
     };
     if (editing) await updateTransaction({ ...editing, ...data });
-    else await addTransaction(data);
+    else await addTransaction(data, { repeatMonthly: canRepeat && repeat });
     router.back();
   };
 
@@ -175,6 +178,9 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
             </AppText>
             <AppText style={styles.currency}>₺</AppText>
           </Pressable>
+          {canRepeat && repeat && (
+            <AppText style={styles.perInstall}>Her ayın {Number(date.slice(8, 10))}. günü otomatik eklenecek</AppText>
+          )}
           {effInstallments > 1 && kurus > 0 && (
             <AppText style={styles.perInstall}>
               {effInstallments} × {formatTL(Math.floor(kurus / effInstallments) / 100)}
@@ -186,6 +192,17 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
             <Chip icon={IconPaths.kalem} label={note.trim() || 'Not ekle'} on={panel === 'not'} onPress={() => setPanel(panel === 'not' ? 'tuslar' : 'not')} a11y="Not" flex />
             {canInstall && (
               <Chip icon={IconPaths.kart} label={installmentText(installments)} on={panel === 'taksit'} onPress={() => setPanel(panel === 'taksit' ? 'tuslar' : 'taksit')} a11y="Taksit" />
+            )}
+            {canRepeat && (
+              <Pressable
+                accessibilityRole="switch"
+                aria-checked={repeat}
+                accessibilityLabel="Her ay tekrarla"
+                onPress={() => setRepeat(!repeat)}
+                style={[styles.chip, repeat && styles.chipOn]}>
+                <LineIcon d={IconPaths.tekrar} size={15} color={repeat ? Colors.onAccent : Colors.accent} />
+                <AppText style={[styles.chipText, repeat && { color: Colors.onAccent }]}>{repeat ? 'Her ay' : 'Tekrarla'}</AppText>
+              </Pressable>
             )}
           </View>
 
@@ -360,7 +377,7 @@ const styles = StyleSheet.create({
   sign: { fontFamily: Fonts.light, fontSize: 34 },
   amount: { fontFamily: Fonts.light, fontSize: 52, lineHeight: 62, fontVariant: ['tabular-nums'], color: Colors.text, maxWidth: '78%' },
   currency: { fontFamily: Fonts.regular, fontSize: 26, color: Colors.textSecondary },
-  metaRow: { flexDirection: 'row', gap: 8, justifyContent: 'center' },
+  metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
   chips: { gap: 8 },
   chip: { height: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: Colors.line, backgroundColor: Colors.surface1, flexDirection: 'row', alignItems: 'center', gap: 6 },
   chipOn: { backgroundColor: Colors.accent, borderColor: Colors.accent },

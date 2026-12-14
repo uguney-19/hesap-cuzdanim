@@ -40,6 +40,7 @@ Hedef platformlar: **Android → iOS → Web** (tek kod tabanı).
 | 2026-12-14 | İşlem düzenleme ve silme, tarih ve not, hesaplar arası **transfer** (kart borcu ödeme dahil), hesap detayı, hesap düzenleme ve silme. Transfer gelir/gider sayılmaz. Veritabanı şeması v3. |
 | 2026-12-14 | Kredi kartı döngüsü: kesim ve son ödeme günü, dönem borcu, tahmini asgari ödeme (BDDK 2026 dilimleri), Planla'da ödeme takvimi, ana sayfada yaklaşan ödemeler ve "Bugün hangi kartla?". Veritabanı şeması v4. |
 | 2026-12-14 | Taksitli harcama (2-24 taksit; limitten tamamı, ekstreye aylık pay) ve Planla'da taksit takvimi: 12 aylık yük grafiği, devam eden taksitler. Veritabanı şeması v5. |
+| 2026-12-14 | Tekrarlayan işlemler (kira, maaş, abonelik): her ay aynı gün, kilit açılınca otomatik eklenir; Planla'da takvim ve kural listesi, ana sayfada 7 gün içindekiler. Veritabanı şeması v6. |
 
 ## Tasarım dosyası
 

@@ -5,11 +5,14 @@ import { AppState as RNAppState } from 'react-native';
 import { deleteAccount, insertAccount, listAccounts, updateAccount, type Account, type AccountEdit } from '@/storage/accounts';
 import { deleteTransaction, insertTransaction, listTransactions, updateTransaction, type Transaction } from '@/storage/transactions';
 import { authenticateBiometric, biometricAvailable } from '@/storage/biometric';
+import { catchUpRecurring, deleteRecurring, insertRecurring, listRecurring, updateRecurring, type RecurringRule } from '@/storage/recurring';
+import { localDate } from '@/lib/ledger';
 import { openDb } from '@/storage/db';
 import { getBiometricPref, hasPin, resetFailures, savePin, verifyPin, type VerifyResult } from '@/storage/pin';
 
 export type { Account, AccountType } from '@/storage/accounts';
 export type { Transaction } from '@/storage/transactions';
+export type { RecurringRule } from '@/storage/recurring';
 
 /** Arka planda bu süreden uzun kalınca uygulama yeniden kilitlenir. */
 const RELOCK_AFTER_MS = 30_000;
@@ -23,13 +26,17 @@ type Ctx = {
   biometric: boolean;
   accounts: Account[];
   transactions: Transaction[];
+  recurring: RecurringRule[];
   completeSetup: (pin: string, biometric: boolean) => Promise<void>;
   unlockWithPin: (pin: string) => Promise<VerifyResult>;
   unlockWithBiometric: () => Promise<boolean>;
   addAccount: (a: Omit<Account, 'id'>) => Promise<void>;
   updateAccount: (a: AccountEdit) => Promise<void>;
   deleteAccount: (id: string) => Promise<void>;
-  addTransaction: (t: Omit<Transaction, 'id' | 'createdAt'>) => Promise<void>;
+  /** `repeatMonthly`: aynı gün her ay tekrarlanacak bir kural da açar (bu işlem ilk tekrar sayılır). */
+  addTransaction: (t: Omit<Transaction, 'id' | 'createdAt'>, opts?: { repeatMonthly?: boolean }) => Promise<void>;
+  updateRecurring: (r: RecurringRule) => Promise<void>;
+  deleteRecurring: (id: string) => Promise<void>;
   updateTransaction: (t: Transaction) => Promise<void>;
   deleteTransaction: (id: string) => Promise<void>;
 };
@@ -44,6 +51,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [biometric, setBiometric] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [recurring, setRecurring] = useState<RecurringRule[]>([]);
   const backgroundAt = useRef<number | null>(null);
 
   useEffect(() => {
@@ -76,6 +84,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           setStatus((s) => (s === 'unlocked' ? 'locked' : s));
           setAccounts([]);
           setTransactions([]);
+          setRecurring([]);
         }
       }
     });
@@ -84,8 +93,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
   const loadData = useCallback(async () => {
     if (!db) return;
+    // Vakti gelen tekrarlar (kira, maaş, abonelik) önce işleme dönüşür.
+    await catchUpRecurring(db, localDate());
     setAccounts(await listAccounts(db));
     setTransactions(await listTransactions(db));
+    setRecurring(await listRecurring(db));
   }, [db]);
 
   const value: Ctx = {
@@ -95,6 +107,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     biometric,
     accounts,
     transactions,
+    recurring,
     completeSetup: async (pin, bio) => {
       const useBio = bio && (await biometricAvailable());
       await savePin(pin, useBio);
@@ -131,12 +144,38 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       if (!db) return;
       await deleteAccount(db, id);
       setTransactions((prev) => prev.filter((t) => t.accountId !== id && t.toAccountId !== id));
+      setRecurring((prev) => prev.filter((r) => r.accountId !== id));
       setAccounts((prev) => prev.filter((a) => a.id !== id));
     },
-    addTransaction: async (tx) => {
+    addTransaction: async (tx, opts) => {
       if (!db) return;
       const saved = await insertTransaction(db, tx);
       setTransactions((prev) => [saved, ...prev]);
+      if (opts?.repeatMonthly && tx.kind !== 'transfer') {
+        const rule = await insertRecurring(db, {
+          accountId: tx.accountId,
+          kind: tx.kind,
+          amountKurus: tx.amountKurus,
+          category: tx.category,
+          note: tx.note,
+          day: Number(tx.date.slice(8, 10)),
+          startDate: tx.date,
+          lastDate: tx.date,
+        });
+        setRecurring((prev) => [...prev, rule]);
+        // Geçmiş bir tarihle açıldıysa aradaki aylar hemen yazılsın.
+        if ((await catchUpRecurring(db, localDate())) > 0) await loadData();
+      }
+    },
+    updateRecurring: async (r) => {
+      if (!db) return;
+      await updateRecurring(db, r);
+      setRecurring((prev) => prev.map((x) => (x.id === r.id ? r : x)));
+    },
+    deleteRecurring: async (id) => {
+      if (!db) return;
+      await deleteRecurring(db, id);
+      setRecurring((prev) => prev.filter((x) => x.id !== id));
     },
     updateTransaction: async (tx) => {
       if (!db) return;

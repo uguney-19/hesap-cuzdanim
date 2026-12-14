@@ -45,6 +45,7 @@ export async function updateAccount(db: SQLiteDatabase, a: AccountEdit): Promise
 export async function deleteAccount(db: SQLiteDatabase, id: string): Promise<void> {
   await db.withTransactionAsync(async () => {
     await db.runAsync('DELETE FROM transactions WHERE account_id = ? OR to_account_id = ?', id, id);
+    await db.runAsync('DELETE FROM recurring WHERE account_id = ?', id);
     await db.runAsync('DELETE FROM accounts WHERE id = ?', id);
   });
 }

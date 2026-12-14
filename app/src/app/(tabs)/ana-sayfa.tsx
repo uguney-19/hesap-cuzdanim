@@ -6,13 +6,17 @@ import { EmptyState, TxRow } from '@/components/tx-row';
 import { AppText } from '@/components/ui';
 import { Colors, Fonts, Radius } from '@/constants/theme';
 import { IconPaths, LineIcon } from '@/components/line-icon';
+import { categoryById } from '@/constants/categories';
+import { nextDate } from '@/lib/recurring';
 import { bestCardToday, cardCycle, daysBetween, relativeDays } from '@/lib/card';
 import { localDate, longDate, monthKey, monthName, monthTotals, netWorthKurus, newestFirst } from '@/lib/ledger';
 import { formatTL } from '@/lib/money';
 import { useAppState } from '@/state/app-state';
 
+const whenText = (days: number) => (days === 0 ? 'Bugün' : days === 1 ? 'Yarın' : `${days} gün sonra`);
+
 export default function AnaSayfa() {
-  const { accounts, transactions, encrypted } = useAppState();
+  const { accounts, transactions, recurring, encrypted } = useAppState();
   const month = monthKey(localDate());
   const totals = monthTotals(transactions, month);
   const net = netWorthKurus(accounts, transactions);
@@ -26,6 +30,12 @@ export default function AnaSayfa() {
     .map((c) => ({ card: c, cycle: cardCycle(c, transactions, today) }))
     .filter((x) => x.cycle && x.cycle.upcoming.amountKurus > 0 && daysBetween(today, x.cycle.upcoming.dueDate) <= 7)
     .sort((a, b) => a.cycle!.upcoming.dueDate.localeCompare(b.cycle!.upcoming.dueDate));
+  // Düzenli giderler (kira, abonelik): 7 gün içinde otomatik eklenecekler.
+  const upcomingRecurring = recurring
+    .filter((r) => r.kind === 'gider')
+    .map((r) => ({ rule: r, date: nextDate(r, today) }))
+    .filter((x) => x.date && daysBetween(today, x.date) <= 7)
+    .sort((a, b) => a.date.localeCompare(b.date));
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
@@ -54,7 +64,7 @@ export default function AnaSayfa() {
           </View>
         </View>
 
-        {upcoming.length > 0 && (
+        {upcoming.length + upcomingRecurring.length > 0 && (
           <View style={styles.section}>
             <AppText variant="label">YAKLAŞAN ÖDEMELER</AppText>
             <View style={styles.list}>
@@ -77,6 +87,27 @@ export default function AnaSayfa() {
                       </AppText>
                     </View>
                     <AppText style={[styles.monthValue, { fontSize: 15 }]}>{formatTL(u.amountKurus / 100)}</AppText>
+                  </Pressable>
+                );
+              })}
+              {upcomingRecurring.map(({ rule, date }) => {
+                const c = categoryById(rule.category);
+                return (
+                  <Pressable
+                    key={rule.id}
+                    accessibilityRole="button"
+                    onPress={() => router.push({ pathname: '/duzenli/[id]', params: { id: rule.id } })}
+                    style={({ pressed }) => [styles.payRow, pressed && { opacity: 0.6 }]}>
+                    <View style={styles.payIcon}>
+                      <LineIcon d={c.icon} color={Colors.accent} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <AppText style={styles.payTitle}>{rule.note || c.label}</AppText>
+                      <AppText style={styles.cardSub}>
+                        {whenText(daysBetween(today, date))} · {accounts.find((a) => a.id === rule.accountId)?.name} · otomatik
+                      </AppText>
+                    </View>
+                    <AppText style={[styles.monthValue, { fontSize: 15 }]}>{formatTL(rule.amountKurus / 100)}</AppText>
                   </Pressable>
                 );
               })}

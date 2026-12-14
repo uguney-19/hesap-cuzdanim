@@ -6,7 +6,7 @@ import { secureGet, secureSet } from './secure';
 
 const DB_NAME = 'akce.db';
 const KEY_NAME = 'akce.dbKey';
-const DB_VERSION = 5;
+const DB_VERSION = 6;
 
 export type OpenedDb = { db: SQLite.SQLiteDatabase; encrypted: boolean };
 
@@ -135,6 +135,27 @@ async function migrate(db: SQLite.SQLiteDatabase) {
       COMMIT;
     `);
     version = 5;
+  }
+  if (version === 5) {
+    // v6: tekrarlayan işlemler (her ay aynı gün).
+    await db.execAsync(`
+      BEGIN;
+      CREATE TABLE recurring (
+        id TEXT PRIMARY KEY NOT NULL,
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        kind TEXT NOT NULL CHECK (kind IN ('gider', 'gelir')),
+        amount_kurus INTEGER NOT NULL CHECK (amount_kurus > 0),
+        category TEXT NOT NULL,
+        note TEXT,
+        day INTEGER NOT NULL CHECK (day BETWEEN 1 AND 31),
+        start_date TEXT NOT NULL,
+        last_date TEXT,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      );
+      PRAGMA user_version = 6;
+      COMMIT;
+    `);
+    version = 6;
   }
   await db.execAsync(`PRAGMA user_version = ${version}`);
 }

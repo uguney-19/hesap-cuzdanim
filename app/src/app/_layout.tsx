@@ -61,6 +61,7 @@ function Gate({ fontsReady }: { fontsReady: boolean }) {
       <Stack.Screen name="hesap-ekle" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="hesap/[id]" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="hesap-duzenle/[id]" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="duzenli/[id]" options={{ animation: 'slide_from_right' }} />
     </Stack>
   );
 }
