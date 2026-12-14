@@ -9,7 +9,9 @@ import { IconPaths, LineIcon } from '@/components/line-icon';
 import { EmptyState, TxRow } from '@/components/tx-row';
 import { AppText, Button } from '@/components/ui';
 import { Colors, Fonts, Radius } from '@/constants/theme';
-import { balances, dayLabel, groupByDay, touchesAccount } from '@/lib/ledger';
+import { cardCycle, daysBetween, relativeDays } from '@/lib/card';
+import { balances, dayLabel, groupByDay, localDate, longDate, touchesAccount } from '@/lib/ledger';
+import { formatTL } from '@/lib/money';
 import { useAppState, type AccountType } from '@/state/app-state';
 
 const TYPE_LABEL: Record<AccountType, string> = {
@@ -76,6 +78,8 @@ function Hesap() {
           <AccountBalance account={account} balance={bal} large />
           {kart && <CardLimit account={account} balance={bal} />}
         </View>
+
+        {kart && <CardCycleBox accountId={account.id} />}
 
         <View style={styles.actions}>
           {kart ? (
@@ -150,7 +154,53 @@ function Hesap() {
   );
 }
 
+/** Kartın dönem bilgisi: son ödeme, dönem borcu ya da tahmini ekstre, asgari ödeme, sonraki kesim. */
+function CardCycleBox({ accountId }: { accountId: string }) {
+  const { accounts, transactions } = useAppState();
+  const card = accounts.find((a) => a.id === accountId)!;
+  const today = localDate();
+  const c = cardCycle(card, transactions, today);
+  if (!c) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => router.push({ pathname: '/hesap-duzenle/[id]', params: { id: card.id } })}
+        style={[styles.cycle, styles.cycleEmpty]}>
+        <LineIcon d={IconPaths.takvim} color={Colors.accent} />
+        <AppText style={{ flex: 1, color: Colors.textSecondary, fontSize: 13, lineHeight: 19 }}>
+          Hesap kesim ve son ödeme gününü ekle; dönem borcu, asgari ödeme ve ödeme takvimi buna göre çıkar.
+        </AppText>
+        <LineIcon d={IconPaths.sag} size={16} color={Colors.textSecondary} />
+      </Pressable>
+    );
+  }
+  const u = c.upcoming;
+  const days = daysBetween(today, u.dueDate);
+  return (
+    <View style={styles.cycle}>
+      <CycleRow label="Son ödeme" value={`${longDate(u.dueDate)} · ${relativeDays(days)}`} strong={days <= 3 && u.amountKurus > 0} />
+      <CycleRow label={u.final ? 'Dönem borcu' : 'Tahmini ekstre'} value={formatTL(u.amountKurus / 100)} />
+      {u.amountKurus > 0 && <CycleRow label="Asgari ödeme (tahmini)" value={formatTL(u.minKurus / 100)} />}
+      <CycleRow label={u.final ? 'Sonraki kesim' : 'Hesap kesim'} value={longDate(c.nextStatement)} />
+    </View>
+  );
+}
+
+function CycleRow({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <View style={styles.cycleRow}>
+      <AppText style={styles.cycleLabel}>{label}</AppText>
+      <AppText style={[styles.cycleValue, strong && { color: Colors.warning }]}>{value}</AppText>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  cycle: { padding: 16, borderRadius: Radius.card, backgroundColor: Colors.surface1, gap: 10 },
+  cycleEmpty: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  cycleRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
+  cycleLabel: { fontSize: 14, color: Colors.textSecondary },
+  cycleValue: { fontFamily: Fonts.semibold, fontSize: 14, fontVariant: ['tabular-nums'] },
   root: { flex: 1, backgroundColor: Colors.background },
   header: { height: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 10 },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

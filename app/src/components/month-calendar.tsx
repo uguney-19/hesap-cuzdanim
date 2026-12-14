@@ -8,9 +8,28 @@ import { localDate, longDate, monthGrid, monthKey, monthLabel, shiftMonth } from
 
 const WEEKDAYS = ['Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct', 'Pz'];
 
-/** Ay takvimi; pazartesi başlar. `max` sonrası günler seçilemez. */
-export function MonthCalendar({ value, onChange, max }: { value: string; onChange: (date: string) => void; max?: string }) {
-  const [month, setMonth] = useState(monthKey(value));
+/**
+ * Ay takvimi; pazartesi başlar. `max` sonrası günler seçilemez.
+ * `marks`: güne göre nokta renkleri (ör. son ödeme). Ay değişince `onMonthChange` çağrılır.
+ */
+export function MonthCalendar({
+  value,
+  onChange,
+  max,
+  marks,
+  onMonthChange,
+}: {
+  value: string | null;
+  onChange: (date: string) => void;
+  max?: string;
+  marks?: Record<string, string[]>;
+  onMonthChange?: (month: string) => void;
+}) {
+  const [month, setMonthState] = useState(monthKey(value ?? localDate()));
+  const setMonth = (m: string) => {
+    setMonthState(m);
+    onMonthChange?.(m);
+  };
   const today = localDate();
   const canNext = !max || shiftMonth(month, 1) <= monthKey(max);
 
@@ -56,6 +75,13 @@ export function MonthCalendar({ value, onChange, max }: { value: string; onChang
                     {Number(d.slice(8))}
                   </AppText>
                 </View>
+                {marks && (
+                  <View style={styles.dots}>
+                    {(marks[d] ?? []).slice(0, 3).map((c, k) => (
+                      <View key={k} style={[styles.dot, { backgroundColor: c }]} />
+                    ))}
+                  </View>
+                )}
               </Pressable>
             );
           })}
@@ -72,7 +98,9 @@ const styles = StyleSheet.create({
   title: { fontFamily: Fonts.bold, fontSize: 15 },
   row: { flexDirection: 'row' },
   weekday: { flex: 1, textAlign: 'center', fontSize: 12, color: Colors.textSecondary, paddingVertical: 4 },
-  cell: { flex: 1, height: 40, alignItems: 'center', justifyContent: 'center' },
+  cell: { flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center' },
+  dots: { flexDirection: 'row', gap: 3, height: 6, marginTop: 1 },
+  dot: { width: 5, height: 5, borderRadius: 2.5 },
   day: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   today: { borderWidth: 1, borderColor: Colors.line },
   sel: { backgroundColor: Colors.accent, borderColor: Colors.accent },

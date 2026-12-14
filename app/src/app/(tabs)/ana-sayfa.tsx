@@ -5,7 +5,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { EmptyState, TxRow } from '@/components/tx-row';
 import { AppText } from '@/components/ui';
 import { Colors, Fonts, Radius } from '@/constants/theme';
-import { localDate, monthKey, monthName, monthTotals, netWorthKurus, newestFirst } from '@/lib/ledger';
+import { IconPaths, LineIcon } from '@/components/line-icon';
+import { bestCardToday, cardCycle, daysBetween, relativeDays } from '@/lib/card';
+import { localDate, longDate, monthKey, monthName, monthTotals, netWorthKurus, newestFirst } from '@/lib/ledger';
 import { formatTL } from '@/lib/money';
 import { useAppState } from '@/state/app-state';
 
@@ -15,6 +17,15 @@ export default function AnaSayfa() {
   const totals = monthTotals(transactions, month);
   const net = netWorthKurus(accounts, transactions);
   const recent = newestFirst(transactions).slice(0, 5);
+  const today = localDate();
+  const cards = accounts.filter((a) => a.type === 'kart');
+  // "Bugün hangi kartla?" yalnızca seçecek en az iki kart varken anlamlı.
+  const best = cards.filter((c) => c.statementDay && c.dueDay).length >= 2 ? bestCardToday(cards, today) : null;
+  const bestName = best ? cards.find((c) => c.id === best.id)?.name : null;
+  const upcoming = cards
+    .map((c) => ({ card: c, cycle: cardCycle(c, transactions, today) }))
+    .filter((x) => x.cycle && x.cycle.upcoming.amountKurus > 0 && daysBetween(today, x.cycle.upcoming.dueDate) <= 7)
+    .sort((a, b) => a.cycle!.upcoming.dueDate.localeCompare(b.cycle!.upcoming.dueDate));
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
@@ -42,6 +53,50 @@ export default function AnaSayfa() {
             <AppText style={[styles.monthValue, { color: Colors.income }]}>+{formatTL(totals.gelir / 100)}</AppText>
           </View>
         </View>
+
+        {upcoming.length > 0 && (
+          <View style={styles.section}>
+            <AppText variant="label">YAKLAŞAN ÖDEMELER</AppText>
+            <View style={styles.list}>
+              {upcoming.map(({ card, cycle }) => {
+                const u = cycle!.upcoming;
+                const days = daysBetween(today, u.dueDate);
+                return (
+                  <Pressable
+                    key={card.id}
+                    accessibilityRole="button"
+                    onPress={() => router.push({ pathname: '/hesap/[id]', params: { id: card.id } })}
+                    style={({ pressed }) => [styles.payRow, pressed && { opacity: 0.6 }]}>
+                    <View style={styles.payIcon}>
+                      <LineIcon d={IconPaths.kart} color={days <= 2 ? Colors.warning : Colors.accent} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <AppText style={styles.payTitle}>{card.name}</AppText>
+                      <AppText style={styles.cardSub}>
+                        Son ödeme {relativeDays(days)} · asgari {formatTL(u.minKurus / 100)}
+                      </AppText>
+                    </View>
+                    <AppText style={[styles.monthValue, { fontSize: 15 }]}>{formatTL(u.amountKurus / 100)}</AppText>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        )}
+
+        {best && bestName && (
+          <View style={styles.best} accessible accessibilityLabel={`Bugün hangi kartla? ${bestName} ile öde, ${best.days} gün sonra ödeyeceksin.`}>
+            <LineIcon d={IconPaths.kart} size={22} color={Colors.accent} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <AppText variant="label">BUGÜN HANGİ KARTLA?</AppText>
+              <AppText style={styles.bestText}>
+                <AppText style={{ fontFamily: Fonts.bold, color: Colors.accent }}>{bestName}</AppText> ile öde,{' '}
+                <AppText style={{ fontFamily: Fonts.bold }}>{best.days} gün</AppText> sonra ödeyeceksin.
+              </AppText>
+              <AppText style={styles.cardSub}>Son ödeme {longDate(best.dueDate)}</AppText>
+            </View>
+          </View>
+        )}
 
         {accounts.length === 0 ? (
           <View style={styles.cta}>
@@ -92,6 +147,11 @@ const styles = StyleSheet.create({
   ctaButton: { height: 48, paddingHorizontal: 22, borderRadius: Radius.button, borderWidth: 1, borderColor: Colors.accent, alignItems: 'center', justifyContent: 'center' },
   ctaText: { fontFamily: Fonts.bold, fontSize: 15, color: Colors.accent },
   section: { gap: 8 },
+  payRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+  payIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: Colors.surface2, alignItems: 'center', justifyContent: 'center' },
+  payTitle: { fontFamily: Fonts.semibold, fontSize: 15 },
+  best: { flexDirection: 'row', gap: 14, padding: 16, borderRadius: Radius.card, backgroundColor: Colors.surface1, borderWidth: 1, borderColor: Colors.accent },
+  bestText: { fontSize: 15, lineHeight: 21 },
   sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   link: { fontFamily: Fonts.semibold, fontSize: 14, color: Colors.accent },
   list: { borderRadius: Radius.card, backgroundColor: Colors.surface1, paddingHorizontal: 14, paddingVertical: 4 },

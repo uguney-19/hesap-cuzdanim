@@ -1,27 +1,153 @@
-import { ScrollView, StyleSheet } from 'react-native';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { IconPaths, LineIcon } from '@/components/line-icon';
+import { MonthCalendar } from '@/components/month-calendar';
 import { EmptyState } from '@/components/tx-row';
-import { AppText } from '@/components/ui';
-import { Colors } from '@/constants/theme';
+import { AppText, Button } from '@/components/ui';
+import { Colors, Fonts, Radius } from '@/constants/theme';
+import { cardEvents, daysBetween, relativeDays, type PaymentEvent } from '@/lib/card';
+import { dayLabel, localDate, monthKey, monthName } from '@/lib/ledger';
+import { formatTL } from '@/lib/money';
+import { useAppState } from '@/state/app-state';
 
-/** Taksit takvimi, ödeme takvimi ve bütçe sonraki dilimlerde buraya gelecek. */
+const DOT = { 'son-odeme': Colors.expense, kesim: Colors.info } as const;
+
+/** Planla (docs/03): ödeme takvimi. Taksit takvimi ve bütçe sonraki dilimlerde buraya eklenecek. */
 export default function Planla() {
+  const { accounts, transactions } = useAppState();
+  const today = localDate();
+  const [month, setMonth] = useState(monthKey(today));
+  const [day, setDay] = useState<string | null>(null);
+
+  const cards = accounts.filter((a) => a.type === 'kart');
+  const configured = cards.filter((c) => c.statementDay && c.dueDay);
+  const missing = cards.find((c) => !c.statementDay || !c.dueDay);
+  const events = cardEvents(configured, transactions, month, today);
+  const marks: Record<string, string[]> = {};
+  for (const e of events) (marks[e.date] ??= []).push(DOT[e.kind]);
+  const shown = day ? events.filter((e) => e.date === day) : events;
+  const name = (id: string) => accounts.find((a) => a.id === id)?.name ?? '';
+
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content}>
         <AppText variant="heading" accessibilityRole="header">Planla</AppText>
-        <EmptyState
-          image={require('@/assets/images/illustrations/06-takvim.png')}
-          title="Yaklaşan ödeme yok"
-          text="Kart son ödeme günleri, taksitler ve düzenli ödemeler eklendiğinde burada görünecek."
-        />
+
+        {configured.length === 0 ? (
+          <>
+            <EmptyState
+              image={require('@/assets/images/illustrations/06-takvim.png')}
+              title="Yaklaşan ödeme yok"
+              text={
+                cards.length === 0
+                  ? 'Kredi kartı ekleyip kesim ve son ödeme gününü girince ödemeler burada takvimde görünür.'
+                  : 'Kartına hesap kesim ve son ödeme gününü ekle; ödemeler burada takvimde görünür.'
+              }
+            />
+            {missing ? (
+              <Button title="Kart günlerini ekle" onPress={() => router.push({ pathname: '/hesap-duzenle/[id]', params: { id: missing.id } })} />
+            ) : (
+              <Button kind="outline" title="Kredi kartı ekle" onPress={() => router.push('/hesap-ekle')} />
+            )}
+          </>
+        ) : (
+          <>
+            <View style={styles.card}>
+              <MonthCalendar
+                value={day}
+                onChange={(d) => setDay(d === day ? null : d)}
+                marks={marks}
+                onMonthChange={(m) => {
+                  setMonth(m);
+                  setDay(null);
+                }}
+              />
+              <View style={styles.legend}>
+                <Legend color={DOT['son-odeme']} label="Son ödeme" />
+                <Legend color={DOT.kesim} label="Hesap kesim" />
+              </View>
+            </View>
+
+            <View style={styles.sectionHead}>
+              <AppText variant="label">{day ? dayLabel(day, today).toLocaleUpperCase('tr-TR') : `${monthName(month).toLocaleUpperCase('tr-TR')} ÖDEMELERİ`}</AppText>
+              {day && (
+                <Pressable accessibilityRole="button" onPress={() => setDay(null)} hitSlop={10}>
+                  <AppText style={styles.link}>Tüm ay</AppText>
+                </Pressable>
+              )}
+            </View>
+            <View style={styles.list}>
+              {shown.length === 0 ? (
+                <AppText variant="secondary" style={{ paddingVertical: 14 }}>Bu tarihte ödeme yok.</AppText>
+              ) : (
+                shown.map((e) => <EventRow key={e.kind + e.accountId + e.date} e={e} name={name(e.accountId)} today={today} />)
+              )}
+            </View>
+            {missing && (
+              <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/hesap-duzenle/[id]', params: { id: missing.id } })}>
+                <AppText style={[styles.link, { textAlign: 'center' }]}>{missing.name} için kesim ve son ödeme gününü ekle</AppText>
+              </Pressable>
+            )}
+          </>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
 }
 
+function Legend({ color, label }: { color: string; label: string }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <View style={[styles.dot, { backgroundColor: color }]} />
+      <AppText style={styles.legendText}>{label}</AppText>
+    </View>
+  );
+}
+
+function EventRow({ e, name, today }: { e: PaymentEvent; name: string; today: string }) {
+  const due = e.kind === 'son-odeme';
+  const days = daysBetween(today, e.date);
+  const past = days < 0;
+  const sub = [
+    dayLabel(e.date, today),
+    due && !past ? relativeDays(days) : null,
+    due && e.amountKurus !== null && !past ? (e.final ? 'ekstre' : 'tahmini') : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => router.push({ pathname: '/hesap/[id]', params: { id: e.accountId } })}
+      style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }, past && { opacity: 0.55 }]}>
+      <View style={[styles.icon, { borderColor: DOT[e.kind] }]}>
+        <LineIcon d={due ? IconPaths.kart : IconPaths.takvim} color={DOT[e.kind]} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <AppText style={styles.title} numberOfLines={1}>{name} · {due ? 'son ödeme' : 'hesap kesim'}</AppText>
+        <AppText style={styles.sub}>{sub}</AppText>
+      </View>
+      {due && e.amountKurus !== null && !(past && e.amountKurus === 0) && <AppText style={styles.amount}>{formatTL(e.amountKurus / 100)}</AppText>}
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.background },
-  content: { padding: 20, gap: 16 },
+  content: { padding: 20, gap: 14, paddingBottom: 32 },
+  card: { padding: 12, borderRadius: Radius.card, backgroundColor: Colors.surface1, gap: 8 },
+  legend: { flexDirection: 'row', gap: 16, justifyContent: 'center', paddingBottom: 4 },
+  legendText: { fontSize: 12, color: Colors.textSecondary },
+  dot: { width: 7, height: 7, borderRadius: 3.5 },
+  sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 },
+  link: { fontFamily: Fonts.semibold, fontSize: 13, color: Colors.accent },
+  list: { borderRadius: Radius.card, backgroundColor: Colors.surface1, paddingHorizontal: 14 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
+  icon: { width: 38, height: 38, borderRadius: 12, backgroundColor: Colors.surface2, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  title: { fontFamily: Fonts.semibold, fontSize: 15 },
+  sub: { fontSize: 12, lineHeight: 16, color: Colors.textSecondary },
+  amount: { fontFamily: Fonts.bold, fontSize: 15, fontVariant: ['tabular-nums'] },
 });

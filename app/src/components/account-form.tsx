@@ -19,6 +19,13 @@ const TYPES: { id: AccountType; label: string; name: string; amountLabel: string
 /** Web'de tarayıcının kendi odak halkası yerine altın kenarlık görünsün (RN tipleri 'none' değerini tanımıyor). */
 const noWebOutline = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null;
 
+/** "" → null (boş), 1-31 → sayı, başka → undefined (geçersiz). */
+function parseDay(v: string): number | null | undefined {
+  if (v.trim() === '') return null;
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1 && n <= 31 ? n : undefined;
+}
+
 /** Düzenlemede tutar alanının ilk metni: 186350,5 → "186.350,50". */
 const amountText = (kurus: number) => formatTL(kurus / 100).replace(' ₺', '');
 
@@ -33,11 +40,24 @@ export function AccountForm({ mode, account }: { mode: 'onboarding' | 'add' | 'e
   const [name, setName] = useState(editing?.name ?? 'Vadesiz');
   const [nameTouched, setNameTouched] = useState(!!editing);
   const [amount, setAmount] = useState(editing ? amountText(editing.openingKurus) : '');
+  const [statementDay, setStatementDay] = useState(editing?.statementDay ? String(editing.statementDay) : '');
+  const [dueDay, setDueDay] = useState(editing?.dueDay ? String(editing.dueDay) : '');
+  const [dueTouched, setDueTouched] = useState(!!editing?.dueDay);
   const [saving, setSaving] = useState(false);
-  const [focus, setFocus] = useState<'ad' | 'tutar' | null>(null);
+  const [focus, setFocus] = useState<'ad' | 'tutar' | 'kesim' | 'odeme' | null>(null);
   const current = TYPES.find((t) => t.id === type)!;
   const value = parseTL(amount);
-  const valid = name.trim().length > 0 && value !== null;
+  const kesim = parseDay(statementDay);
+  const odeme = parseDay(dueDay);
+  const daysValid = type !== 'kart' || (kesim !== undefined && odeme !== undefined && (kesim === null) === (odeme === null));
+  const valid = name.trim().length > 0 && value !== null && daysValid;
+
+  const onStatementDay = (v: string) => {
+    setStatementDay(v);
+    const k = parseDay(v);
+    // Son ödeme çoğunlukla kesimden 10 gün sonra; kullanıcı yazmadıysa öner.
+    if (!dueTouched) setDueDay(k ? String(k + 10 > 30 ? k + 10 - 30 : k + 10) : '');
+  };
   const onboarding = mode === 'onboarding';
 
   const pick = (t: (typeof TYPES)[number]) => {
@@ -126,6 +146,49 @@ export function AccountForm({ mode, account }: { mode: 'onboarding' | 'add' | 'e
               <AppText style={styles.currency}>₺</AppText>
             </View>
             {amount !== '' && value === null && <AppText style={styles.error}>Tutarı 12.450,75 biçiminde gir.</AppText>}
+            {type === 'kart' && (
+              <View style={styles.dayRow}>
+                <View style={styles.dayField}>
+                  <AppText variant="label" nativeID="kesimLabel">HESAP KESİM GÜNÜ</AppText>
+                  <TextInput
+                    accessibilityLabelledBy="kesimLabel"
+                    value={statementDay}
+                    onChangeText={onStatementDay}
+                    onFocus={() => setFocus('kesim')}
+                    onBlur={() => setFocus(null)}
+                    keyboardType="number-pad"
+                    maxLength={2}
+                    placeholder="örn. 28"
+                    placeholderTextColor={Colors.line}
+                    selectionColor={Colors.accent}
+                    style={[styles.input, noWebOutline, focus === 'kesim' && styles.focused]}
+                  />
+                </View>
+                <View style={styles.dayField}>
+                  <AppText variant="label" nativeID="odemeLabel">SON ÖDEME GÜNÜ</AppText>
+                  <TextInput
+                    accessibilityLabelledBy="odemeLabel"
+                    value={dueDay}
+                    onChangeText={(v) => {
+                      setDueTouched(true);
+                      setDueDay(v);
+                    }}
+                    onFocus={() => setFocus('odeme')}
+                    onBlur={() => setFocus(null)}
+                    keyboardType="number-pad"
+                    maxLength={2}
+                    placeholder="örn. 7"
+                    placeholderTextColor={Colors.line}
+                    selectionColor={Colors.accent}
+                    style={[styles.input, noWebOutline, focus === 'odeme' && styles.focused]}
+                  />
+                </View>
+              </View>
+            )}
+            {type === 'kart' && !daysValid && <AppText style={styles.error}>Günleri 1 ile 31 arasında gir, ikisini birlikte.</AppText>}
+            {type === 'kart' && daysValid && (
+              <AppText style={styles.hint}>Ekstrende yazar. Ödeme takvimi ve &quot;Bugün hangi kartla?&quot; bu günlerle çalışır; sonra da ekleyebilirsin.</AppText>
+            )}
             {editing && type !== 'kart' && (
               <AppText style={styles.hint}>Hesabı eklediğin günkü bakiye. Sonraki işlemler bunun üstüne eklenir.</AppText>
             )}
@@ -146,8 +209,9 @@ export function AccountForm({ mode, account }: { mode: 'onboarding' | 'add' | 'e
             onPress={async () => {
               setSaving(true);
               const openingKurus = Math.round((value ?? 0) * 100);
-              if (editing) await updateAccount({ id: editing.id, name: name.trim(), openingKurus });
-              else await addAccount({ type, name: name.trim(), openingKurus });
+              const days = type === 'kart' ? { statementDay: kesim ?? null, dueDay: odeme ?? null } : { statementDay: null, dueDay: null };
+              if (editing) await updateAccount({ id: editing.id, name: name.trim(), openingKurus, ...days });
+              else await addAccount({ type, name: name.trim(), openingKurus, ...days });
               done();
             }}
           />
@@ -169,6 +233,8 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 20 },
   type: { width: '48.5%', height: 84, padding: 12, borderRadius: 16, backgroundColor: Colors.surface1, borderWidth: 1.5, borderColor: Colors.line, justifyContent: 'space-between' },
   typeFixed: { width: '100%', marginTop: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 12, height: 60 },
+  dayRow: { flexDirection: 'row', gap: 10, marginTop: 12 },
+  dayField: { flex: 1, gap: 6 },
   hint: { fontSize: 12, lineHeight: 17, color: Colors.textSecondary },
   typeSel: { backgroundColor: Colors.surface2, borderColor: Colors.accent },
   typeIcon: { width: 30, height: 30, borderRadius: 9, backgroundColor: Colors.surface2, alignItems: 'center', justifyContent: 'center' },

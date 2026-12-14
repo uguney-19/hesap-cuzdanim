@@ -2,7 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState as RNAppState } from 'react-native';
 
-import { deleteAccount, insertAccount, listAccounts, updateAccount, type Account } from '@/storage/accounts';
+import { deleteAccount, insertAccount, listAccounts, updateAccount, type Account, type AccountEdit } from '@/storage/accounts';
 import { deleteTransaction, insertTransaction, listTransactions, updateTransaction, type Transaction } from '@/storage/transactions';
 import { authenticateBiometric, biometricAvailable } from '@/storage/biometric';
 import { openDb } from '@/storage/db';
@@ -27,7 +27,7 @@ type Ctx = {
   unlockWithPin: (pin: string) => Promise<VerifyResult>;
   unlockWithBiometric: () => Promise<boolean>;
   addAccount: (a: Omit<Account, 'id'>) => Promise<void>;
-  updateAccount: (a: Pick<Account, 'id' | 'name' | 'openingKurus'>) => Promise<void>;
+  updateAccount: (a: AccountEdit) => Promise<void>;
   deleteAccount: (id: string) => Promise<void>;
   addTransaction: (t: Omit<Transaction, 'id' | 'createdAt'>) => Promise<void>;
   updateTransaction: (t: Transaction) => Promise<void>;

@@ -6,7 +6,7 @@ import { secureGet, secureSet } from './secure';
 
 const DB_NAME = 'akce.db';
 const KEY_NAME = 'akce.dbKey';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 export type OpenedDb = { db: SQLite.SQLiteDatabase; encrypted: boolean };
 
@@ -114,6 +114,17 @@ async function migrate(db: SQLite.SQLiteDatabase) {
       COMMIT;
     `);
     version = 3;
+  }
+  if (version === 3) {
+    // v4: kredi kartında hesap kesim ve son ödeme günü (ayın günü, 1-31; boş olabilir).
+    await db.execAsync(`
+      BEGIN;
+      ALTER TABLE accounts ADD COLUMN statement_day INTEGER CHECK (statement_day BETWEEN 1 AND 31);
+      ALTER TABLE accounts ADD COLUMN due_day INTEGER CHECK (due_day BETWEEN 1 AND 31);
+      PRAGMA user_version = 4;
+      COMMIT;
+    `);
+    version = 4;
   }
   await db.execAsync(`PRAGMA user_version = ${version}`);
 }

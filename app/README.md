@@ -22,15 +22,23 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 | İlk hesap ekleme | `src/app/ilk-hesap.tsx` | Banka / kart / nakit / altın; tutar Türkçe biçimde (12.450,75) |
 | Kilit açma | `src/app/kilit-ac.tsx` | Açılışta ve 30 sn'den uzun arka plandan dönüşte; parmak izi ya da PIN |
 | Alt menü | `src/app/(tabs)/_layout.tsx` | Ana Sayfa · İşlemler · (+) · Planla · Hesaplar. Ortadaki altın tuş hızlı girişi açar. |
-| Ana sayfa | `src/app/(tabs)/ana-sayfa.tsx` | Net durum, bu ayın gideri/geliri, son 5 işlem; boşken 3D cüzdanlı boş hâl |
+| Ana sayfa | `src/app/(tabs)/ana-sayfa.tsx` | Net durum, bu ayın gideri/geliri, 7 gün içindeki kart ödemeleri, "Bugün hangi kartla?" (en az 2 kart), son 5 işlem |
 | İşlemler | `src/app/(tabs)/islemler.tsx` | Ay ay gezinme, gelir/gider/net, gün gün gruplu liste (Bugün, Dün, 11 Aralık Cuma) |
-| Planla | `src/app/(tabs)/planla.tsx` | Şimdilik boş hâl ("Yaklaşan ödeme yok"); ödeme takvimi sonraki dilimde |
+| Planla | `src/app/(tabs)/planla.tsx` | Ödeme takvimi: ay görünümü, son ödeme (kırmızı) ve hesap kesim (mavi) noktaları, güne dokununca o günün listesi |
 | Hesaplar | `src/app/(tabs)/hesaplar.tsx` | Türe göre gruplu bakiyeler; kartta borç, kullanılabilir limit |
 | Hızlı işlem ekle | `src/app/islem-ekle.tsx` | **Tutar → kategori → Kaydet, 3 dokunuş.** Gider/gelir, son kullanılan 6 kategori + "Tüm kategoriler", hesap önerisi |
 | İşlem düzenle / sil | `src/app/islem/[id].tsx` | Listedeki işleme dokununca açılır; aynı form (`src/components/tx-form.tsx`), sağ üstte sil (onaylı) |
 | Hesap ekle | `src/app/hesap-ekle.tsx` | İlk hesap formunun aynısı (`src/components/account-form.tsx`) |
 | Hesap detayı | `src/app/hesap/[id].tsx` | Bakiye (kartta borç, limit çubuğu), hareketler, "Borç öde", "Harcama/İşlem ekle", hesabı sil (onaylı) |
 | Hesap düzenle | `src/app/hesap-duzenle/[id].tsx` | Ad ve açılış bakiyesi/limit; tür değişmez |
+
+### Kredi kartı döngüsü (`src/lib/card.ts`)
+
+- Kartta isteğe bağlı **hesap kesim günü** ve **son ödeme günü** (ayın günü). Kesim girilince son ödeme kesim + 10 olarak önerilir. Ay kısaysa ayın son günü alınır (31 → 28 Şubat).
+- Kesim günü yapılan harcama o ekstreye girer.
+- **Dönem borcu:** son kesime kadarki borç − kesimden sonra yapılan ödemeler. Son ödeme geçmediyse ve borç kaldıysa "Dönem borcu", yoksa açık dönem "Tahmini ekstre" olarak gösterilir.
+- **Asgari ödeme (tahmini):** dönem borcunun limit 100 bin TL'ye kadar %20'si, 100-200 bin TL %30, üstü %40 (`MIN_PAYMENT_TIERS`). %20 ve %40 kesin; %30 dilimi Kasım 2026 basın haberlerine dayanıyor, BDDK metninden doğrulanmadı. Ekstredeki tutar esastır.
+- **Bugün hangi kartla?** Bugünkü harcamanın son ödemesi en geç hangi kartta geliyorsa o.
 
 ### Hızlı girişin kuralları
 
@@ -50,7 +58,7 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 
 | Ne | Nerede | Nasıl |
 |---|---|---|
-| Hesaplar ve işlemler | `akce.db` (SQLite) | **SQLCipher** ile şifreli. Tutarlar kuruş cinsinden tam sayı. Şema sürümü `PRAGMA user_version` ile (şu an 3: transfer için `to_account_id`). Geçişler tek işlemde yapılır, yarım kalmaz. Yabancı anahtarlar açık. |
+| Hesaplar ve işlemler | `akce.db` (SQLite) | **SQLCipher** ile şifreli. Tutarlar kuruş cinsinden tam sayı. Şema sürümü `PRAGMA user_version` ile (şu an 4: v3 transfer için `to_account_id`, v4 kartta `statement_day` ve `due_day`). Geçişler tek işlemde yapılır, yarım kalmaz. Yabancı anahtarlar açık. |
 | Veritabanı anahtarı | Güvenli kasa (Android Keystore) | İlk açılışta rastgele 256 bit; yalnızca bu cihazda, cihaz kilidi açıkken okunur. |
 | PIN | Güvenli kasa | Düz metin değil, tuzlanmış SHA-256 özeti. |
 | Yanlış PIN | Güvenli kasa | 5 yanlıştan sonra 30 sn bekleme, her yeni yanlışta iki katı (en çok 15 dk). Uygulamayı kapatıp açmak sayacı sıfırlamaz. |
@@ -75,6 +83,6 @@ npx expo start --dev-client
 ## Henüz olmayanlar
 
 - Taksitli harcama, tekrarlayan işlemler, arama/filtre, kullanıcı kategorileri.
-- Ödeme takvimi, bütçeler, kredi kartı hesap kesim / son ödeme günü ve dönem borcu.
+- Bütçeler, raporlar, bildirimler.
 - PIN değiştirme ve "PIN'imi unuttum" (verileri silip baştan başlama) ayarlar ekranıyla gelecek.
 - Şifreli yedek dosyası dışa/içe aktarma.
