@@ -34,6 +34,8 @@ Hedef platformlar: **Android → iOS → Web** (tek kod tabanı).
 | 2026-12-14 | Sikke için ilk Meshy dokusu kaldı (yeniden dokulama denemesinde yıldız siyaha döndü; kenar pürüzleri geometriden geliyor). |
 | 2026-12-14 | Görseller ön izlemeye eklendi: kilit ekranı, 3 tanıtım ekranı, 2 boş ekran (işlemler, ödeme takvimi) ve bütçe başarı ekranı. |
 | 2026-12-14 | Aşama 1 başladı: `app/` klasöründe Expo SDK 58 + Expo Router. İlk dilim: tanıtım, kilit kurulumu, ilk hesap, ana sayfa (veriler henüz bellekte). |
+| 2026-12-14 | Android paket adı: `com.southware.akce`. |
+| 2026-12-14 | Veri güvenliği: hesaplar SQLCipher ile şifreli SQLite'ta, anahtar ve PIN özeti Android Keystore'da; açılışta ve arka plandan dönüşte kilit, parmak izi, yanlış PIN'de artan bekleme. Android otomatik yedeklemesi kapalı. |
 
 ## Tasarım dosyası
 

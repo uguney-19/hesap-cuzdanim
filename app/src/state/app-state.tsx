@@ -1,53 +1,122 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import type { SQLiteDatabase } from 'expo-sqlite';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { AppState as RNAppState } from 'react-native';
 
-export type AccountType = 'banka' | 'kart' | 'nakit' | 'altin';
+import { insertAccount, listAccounts, type Account } from '@/storage/accounts';
+import { authenticateBiometric, biometricAvailable } from '@/storage/biometric';
+import { openDb } from '@/storage/db';
+import { getBiometricPref, hasPin, resetFailures, savePin, verifyPin, type VerifyResult } from '@/storage/pin';
 
-export type Account = {
-  id: string;
-  type: AccountType;
-  name: string;
-  /** Banka, nakit, altın: güncel değer. Kart: limit (net duruma katılmaz). */
-  amount: number;
-};
+export type { Account, AccountType } from '@/storage/accounts';
+export { netWorth } from '@/storage/accounts';
 
-type AppState = {
-  pinSet: boolean;
+/** Arka planda bu süreden uzun kalınca uygulama yeniden kilitlenir. */
+const RELOCK_AFTER_MS = 30_000;
+
+export type Status = 'loading' | 'error' | 'new' | 'locked' | 'unlocked';
+
+type Ctx = {
+  status: Status;
+  error: string | null;
+  encrypted: boolean;
   biometric: boolean;
   accounts: Account[];
-  setPin: (pin: string, biometric: boolean) => void;
-  addAccount: (a: Omit<Account, 'id'>) => void;
+  completeSetup: (pin: string, biometric: boolean) => Promise<void>;
+  unlockWithPin: (pin: string) => Promise<VerifyResult>;
+  unlockWithBiometric: () => Promise<boolean>;
+  addAccount: (a: Omit<Account, 'id'>) => Promise<void>;
 };
 
-const Ctx = createContext<AppState | null>(null);
+const AppStateContext = createContext<Ctx | null>(null);
 
-/**
- * Şimdilik bellekte tutulur. Şifreli kalıcı depolama (PIN özeti ve hesaplar)
- * bir sonraki adımda eklenecek; PIN'in kendisi hiçbir zaman saklanmayacak.
- */
 export function AppStateProvider({ children }: { children: ReactNode }) {
-  const [pinSet, setPinSet] = useState(false);
-  const [biometric, setBiometric] = useState(true);
+  const [status, setStatus] = useState<Status>('loading');
+  const [error, setError] = useState<string | null>(null);
+  const [db, setDb] = useState<SQLiteDatabase | null>(null);
+  const [encrypted, setEncrypted] = useState(false);
+  const [biometric, setBiometric] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const backgroundAt = useRef<number | null>(null);
 
-  const value: AppState = {
-    pinSet,
+  useEffect(() => {
+    (async () => {
+      try {
+        const opened = await openDb();
+        setDb(opened.db);
+        setEncrypted(opened.encrypted);
+        if (await hasPin()) {
+          setBiometric((await getBiometricPref()) && (await biometricAvailable()));
+          setStatus('locked');
+        } else {
+          setStatus('new');
+        }
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+        setStatus('error');
+      }
+    })();
+  }, []);
+
+  // Arka plana geçince zamanı tut; dönüşte süre aşıldıysa kilitle ve bellekteki veriyi bırak.
+  useEffect(() => {
+    const sub = RNAppState.addEventListener('change', (next) => {
+      if (next === 'background') backgroundAt.current = Date.now();
+      if (next === 'active' && backgroundAt.current !== null) {
+        const away = Date.now() - backgroundAt.current;
+        backgroundAt.current = null;
+        if (away > RELOCK_AFTER_MS) {
+          setStatus((s) => (s === 'unlocked' ? 'locked' : s));
+          setAccounts([]);
+        }
+      }
+    });
+    return () => sub.remove();
+  }, []);
+
+  const loadData = useCallback(async () => {
+    if (db) setAccounts(await listAccounts(db));
+  }, [db]);
+
+  const value: Ctx = {
+    status,
+    error,
+    encrypted,
     biometric,
     accounts,
-    setPin: (_pin, bio) => {
-      setPinSet(true);
-      setBiometric(bio);
+    completeSetup: async (pin, bio) => {
+      const useBio = bio && (await biometricAvailable());
+      await savePin(pin, useBio);
+      setBiometric(useBio);
+      await loadData();
+      setStatus('unlocked');
     },
-    addAccount: (a) => setAccounts((prev) => [...prev, { ...a, id: String(Date.now()) }]),
+    unlockWithPin: async (pin) => {
+      const r = await verifyPin(pin);
+      if (r.ok) {
+        await loadData();
+        setStatus('unlocked');
+      }
+      return r;
+    },
+    unlockWithBiometric: async () => {
+      if (!biometric || !(await authenticateBiometric())) return false;
+      await resetFailures();
+      await loadData();
+      setStatus('unlocked');
+      return true;
+    },
+    addAccount: async (a) => {
+      if (!db) return;
+      const saved = await insertAccount(db, a);
+      setAccounts((prev) => [...prev, saved]);
+    },
   };
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+
+  return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;
 }
 
-export function useAppState(): AppState {
-  const v = useContext(Ctx);
+export function useAppState(): Ctx {
+  const v = useContext(AppStateContext);
   if (!v) throw new Error('useAppState, AppStateProvider içinde kullanılmalı');
   return v;
-}
-
-export function netWorth(accounts: Account[]): number {
-  return accounts.filter((a) => a.type !== 'kart').reduce((s, a) => s + a.amount, 0);
 }

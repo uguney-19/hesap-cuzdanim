@@ -13,24 +13,47 @@ npx expo start --web    # tarayıcıda
 
 Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 
-## Şu an olanlar (Aşama 1'in ilk dilimi)
+## Şu an olanlar
 
 | Ekran | Dosya | Not |
 |---|---|---|
 | Tanıtım 1-3 | `src/app/tanitim.tsx` | Kaydırmalı, 3D görselli, "Atla" kilide götürür |
-| Kilit kurulumu | `src/app/kilit.tsx` | PIN belirle + tekrar, eşleşmezse yeniden; parmak izi seçeneği |
+| Kilit kurulumu | `src/app/kilit.tsx` | PIN belirle + tekrar; parmak izi seçeneği yalnızca cihazda biyometri varsa çıkar |
 | İlk hesap ekleme | `src/app/ilk-hesap.tsx` | Banka / kart / nakit / altın; tutar Türkçe biçimde (12.450,75) |
 | Ana sayfa | `src/app/ana-sayfa.tsx` | Net durum, hesaplar, "Henüz işlem yok" boş hâli |
+| Kilit açma | `src/app/kilit-ac.tsx` | Açılışta ve 30 sn'den uzun arka plandan dönüşte; parmak izi ya da PIN |
 
 - Renkler, yazı tipi ve ölçüler `src/constants/theme.ts` içinde, `docs/04-tasarim-dili.md` ile aynı.
 - Görseller `assets/images/illustrations/` (1x/2x/3x), ikon ve açılış ekranı `assets/images/`. Kaynakları repo kökündeki `assets/` ve `tools/meshy-render/`.
 
+## Veri güvenliği (`src/storage/`)
+
+| Ne | Nerede | Nasıl |
+|---|---|---|
+| Hesaplar | `akce.db` (SQLite) | **SQLCipher** ile şifreli. Tutarlar kuruş cinsinden tam sayı. |
+| Veritabanı anahtarı | Güvenli kasa (Android Keystore) | İlk açılışta rastgele 256 bit; yalnızca bu cihazda, cihaz kilidi açıkken okunur. |
+| PIN | Güvenli kasa | Düz metin değil, tuzlanmış SHA-256 özeti. |
+| Yanlış PIN | Güvenli kasa | 5 yanlıştan sonra 30 sn bekleme, her yeni yanlışta iki katı (en çok 15 dk). Uygulamayı kapatıp açmak sayacı sıfırlamaz. |
+
+- Android otomatik yedeklemesi kapalı (`allowBackup: false`): anahtar kasadan yedeklenmediği için yedekten dönen veritabanı zaten açılamazdı. Yedekleme, MVP'deki şifreli dışa aktarma ile yapılacak.
+- 4 haneli PIN'in özeti tek başına deneme-yanılmaya dayanmaz; asıl koruma kasa ve bekleme süresi.
+- **SQLCipher yalnızca uygulamanın kendi derlemesinde var, Expo Go'da yok.** Expo Go'da ve web ön izlemesinde veritabanı şifresiz açılır ve ana sayfada sarı bir "geliştirme modu" uyarısı görünür. Yayın derlemesinde SQLCipher yoksa veritabanı hiç açılmaz (şifresiz veri yazılmasın diye).
+
+## Telefonda gerçek derlemeyle deneme
+
+Şifreleme ve parmak izi için Expo Go yetmez; geliştirme derlemesi gerekir (Expo hesabı ister):
+
+```bash
+cd app
+npx eas-cli@latest login
+npx eas-cli@latest build --profile development --platform android   # APK bağlantısı verir
+npx expo start --dev-client
+```
+
+`eas.json` profilleri: `development` (geliştirme APK'sı), `preview` (test APK'sı), `production` (Play Store için AAB).
+
 ## Henüz olmayanlar
 
-- **Kalıcı ve şifreli depolama yok.** PIN ve hesaplar şimdilik bellekte; uygulama kapanınca sıfırlanır. PIN hiçbir zaman düz metin saklanmayacak.
-- Parmak izi seçeneği yalnızca tercih olarak tutuluyor, gerçek biyometrik doğrulama yok.
 - Alt menü, işlem ekleme ve diğer ekranlar sonraki dilimlerde.
-
-## Yayından önce karar verilecek
-
-- `app.json` → `android.package` şu an `com.akce.app` (yer tutucu). Play Store'a ilk yüklemeden sonra **değiştirilemez**; sahip olduğunuz bir alan adına göre seçilmeli (ör. `com.alanadiniz.akce`).
+- PIN değiştirme ve "PIN'imi unuttum" (verileri silip baştan başlama) ayarlar ekranıyla gelecek.
+- Şifreli yedek dosyası dışa/içe aktarma.

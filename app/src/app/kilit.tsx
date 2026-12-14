@@ -1,32 +1,37 @@
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Redirect, router } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { PIN_LENGTH, PinDots, PinPad } from '@/components/pin-pad';
 import { AppText, Button, Toggle } from '@/components/ui';
-import { Colors, Fonts, Radius } from '@/constants/theme';
+import { Colors, Fonts } from '@/constants/theme';
 import { useAppState } from '@/state/app-state';
-
-const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'sil'];
+import { biometricAvailable } from '@/storage/biometric';
 
 export default function Kilit() {
-  const { setPin } = useAppState();
+  const { status, completeSetup } = useAppState();
   const [first, setFirst] = useState<string | null>(null);
   const [pin, setPinInput] = useState('');
   const [error, setError] = useState('');
   const [bio, setBio] = useState(true);
+  const [bioSupported, setBioSupported] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    biometricAvailable().then(setBioSupported);
+  }, []);
 
   const confirming = first !== null;
-  const done = confirming && pin.length === 4 && pin === first;
+  const done = confirming && pin.length === PIN_LENGTH && pin === first;
 
   const press = (k: string) => {
-    if (k === 'sil') return setPinInput(pin.slice(0, -1));
-    if (pin.length >= 4) return;
+    if (pin.length >= PIN_LENGTH) return;
     const p = pin + k;
     setError('');
     setPinInput(p);
-    if (p.length < 4) return;
+    if (p.length < PIN_LENGTH) return;
     if (!confirming) {
       setFirst(p);
       setPinInput('');
@@ -36,6 +41,8 @@ export default function Kilit() {
       setPinInput('');
     }
   };
+
+  if (status === 'locked') return <Redirect href="/kilit-ac" />;
 
   const hint = error || (done ? 'PIN hazır. Devam ile onayla.' : confirming ? 'PIN\'i tekrar gir' : 'PIN belirle');
 
@@ -55,33 +62,18 @@ export default function Kilit() {
         </AppText>
       </View>
 
-      <View style={styles.dots} accessibilityLabel={`${pin.length} / 4 hane girildi`}>
-        {[0, 1, 2, 3].map((i) => (
-          <View key={i} style={[styles.dot, (done || i < pin.length) && styles.dotOn]} />
-        ))}
+      <View style={{ marginTop: 22 }}>
+        <PinDots filled={pin.length} all={done} />
       </View>
       <AppText style={[styles.hint, error ? { color: Colors.expense } : null]} accessibilityLiveRegion="polite">{hint}</AppText>
 
-      <View style={styles.pad}>
-        {KEYS.map((k, i) =>
-          k === '' ? (
-            <View key={i} style={styles.key} />
-          ) : (
-            <Pressable
-              key={i}
-              accessibilityRole="button"
-              accessibilityLabel={k === 'sil' ? 'Sil' : k}
-              onPress={() => press(k)}
-              disabled={done && k !== 'sil'}
-              style={({ pressed }) => [styles.key, k !== 'sil' && styles.keyFill, pressed && { opacity: 0.6 }]}>
-              <AppText style={k === 'sil' ? styles.del : styles.digit}>{k === 'sil' ? '⌫' : k}</AppText>
-            </Pressable>
-          ),
-        )}
+      <View style={{ marginTop: 12 }}>
+        <PinPad onDigit={press} onDelete={() => setPinInput(pin.slice(0, -1))} disabled={done} />
       </View>
 
       <View style={styles.spacer} />
 
+      {bioSupported && (
       <View style={styles.bio}>
         <View style={{ flex: 1 }}>
           <AppText style={styles.bioTitle}>Parmak iziyle aç</AppText>
@@ -89,12 +81,14 @@ export default function Kilit() {
         </View>
         <Toggle value={bio} onChange={setBio} label="Parmak iziyle aç" />
       </View>
+      )}
 
       <Button
         title="Devam"
-        disabled={!done}
-        onPress={() => {
-          setPin(pin, bio);
+        disabled={!done || saving}
+        onPress={async () => {
+          setSaving(true);
+          await completeSetup(pin, bio && bioSupported);
           router.replace('/ilk-hesap');
         }}
         style={{ marginTop: 14 }}
@@ -113,15 +107,7 @@ const styles = StyleSheet.create({
   image: { width: 104, height: 104 },
   center: { textAlign: 'center' },
   introText: { maxWidth: 310 },
-  dots: { flexDirection: 'row', justifyContent: 'center', gap: 18, marginTop: 22 },
-  dot: { width: 14, height: 14, borderRadius: 7, borderWidth: 1.5, borderColor: Colors.line },
-  dotOn: { backgroundColor: Colors.accent, borderColor: Colors.accent },
   hint: { textAlign: 'center', marginTop: 10, minHeight: 20, fontSize: 13, color: Colors.textSecondary, fontFamily: Fonts.medium },
-  pad: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10, marginTop: 12, paddingHorizontal: 18 },
-  key: { width: '30%', height: 56, borderRadius: Radius.button, alignItems: 'center', justifyContent: 'center' },
-  keyFill: { backgroundColor: Colors.surface1 },
-  digit: { fontFamily: Fonts.semibold, fontSize: 24, color: Colors.text },
-  del: { fontSize: 22, color: Colors.textSecondary },
   spacer: { flex: 1, minHeight: 12 },
   bio: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, backgroundColor: Colors.surface1, borderWidth: 1, borderColor: Colors.line },
   bioTitle: { fontFamily: Fonts.semibold, fontSize: 15 },

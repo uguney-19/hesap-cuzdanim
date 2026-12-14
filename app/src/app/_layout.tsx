@@ -11,14 +11,16 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { StyleSheet, View } from 'react-native';
 
+import { AppText } from '@/components/ui';
 import { Colors } from '@/constants/theme';
-import { AppStateProvider } from '@/state/app-state';
+import { AppStateProvider, useAppState } from '@/state/app-state';
 
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
-  const [loaded, error] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     Manrope_300Light,
     Manrope_400Regular,
     Manrope_500Medium,
@@ -26,18 +28,35 @@ export default function RootLayout() {
     Manrope_700Bold,
     Manrope_800ExtraBold,
   });
-  const ready = loaded || !!error;
+  return (
+    <AppStateProvider>
+      <StatusBar style="light" />
+      <Gate fontsReady={fontsLoaded || !!fontError} />
+    </AppStateProvider>
+  );
+}
+
+/** Yazı tipi ve veritabanı hazır olana kadar açılış ekranı kalır. */
+function Gate({ fontsReady }: { fontsReady: boolean }) {
+  const { status, error } = useAppState();
+  const ready = fontsReady && status !== 'loading';
 
   useEffect(() => {
     if (ready) SplashScreen.hide();
   }, [ready]);
 
   if (!ready) return null;
-
-  return (
-    <AppStateProvider>
-      <StatusBar style="light" />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: Colors.background }, animation: 'fade' }} />
-    </AppStateProvider>
-  );
+  if (status === 'error') {
+    return (
+      <View style={styles.error}>
+        <AppText variant="heading">Veriler açılamadı</AppText>
+        <AppText variant="secondary">{error}</AppText>
+      </View>
+    );
+  }
+  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: Colors.background }, animation: 'fade' }} />;
 }
+
+const styles = StyleSheet.create({
+  error: { flex: 1, backgroundColor: Colors.background, padding: 24, justifyContent: 'center', gap: 12 },
+});

@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { RequireUnlocked } from '@/components/guards';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { AppText } from '@/components/ui';
 import { Colors, Fonts, Radius } from '@/constants/theme';
@@ -10,14 +11,27 @@ import { netWorth, useAppState } from '@/state/app-state';
 
 const TYPE_LABEL = { banka: 'Banka hesabı', kart: 'Kredi kartı', nakit: 'Nakit', altin: 'Altın ve döviz' } as const;
 
-export default function AnaSayfa() {
-  const { accounts } = useAppState();
+export default function AnaSayfaScreen() {
+  return (
+    <RequireUnlocked>
+      <AnaSayfa />
+    </RequireUnlocked>
+  );
+}
+
+function AnaSayfa() {
+  const { accounts, encrypted } = useAppState();
   const net = netWorth(accounts);
 
   return (
     <SafeAreaView style={styles.root}>
       <ScrollView contentContainerStyle={styles.content}>
         <AppText variant="heading" accessibilityRole="header">Ana Sayfa</AppText>
+        {!encrypted && (
+          <View style={styles.devNote}>
+            <AppText style={styles.devNoteText}>Geliştirme modu: bu ortamda veriler şifrelenmiyor. Uygulamanın kendi derlemesinde şifreli.</AppText>
+          </View>
+        )}
 
         <View style={styles.card}>
           <AppText variant="label">NET DURUM</AppText>
@@ -58,6 +72,8 @@ export default function AnaSayfa() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.background },
   content: { padding: 20, gap: 16 },
+  devNote: { padding: 12, borderRadius: 12, borderWidth: 1, borderColor: Colors.warning },
+  devNoteText: { fontSize: 12, lineHeight: 17, color: Colors.warning },
   card: { padding: 20, borderRadius: Radius.card, backgroundColor: Colors.surface1, borderWidth: 1, borderColor: Colors.line, gap: 6 },
   cardSub: { fontSize: 13, color: Colors.textSecondary },
   section: { gap: 10 },

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { RequireUnlocked } from '@/components/guards';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { AppText, Button } from '@/components/ui';
 import { Colors, Fonts, Radius } from '@/constants/theme';
@@ -16,12 +17,21 @@ const TYPES: { id: AccountType; label: string; name: string; amountLabel: string
   { id: 'altin', label: 'Altın ve döviz', name: 'Gram altın', amountLabel: 'GÜNCEL DEĞER' },
 ];
 
-export default function IlkHesap() {
+export default function IlkHesapScreen() {
+  return (
+    <RequireUnlocked>
+      <IlkHesap />
+    </RequireUnlocked>
+  );
+}
+
+function IlkHesap() {
   const { addAccount } = useAppState();
   const [type, setType] = useState<AccountType>('banka');
   const [name, setName] = useState('Vadesiz');
   const [nameTouched, setNameTouched] = useState(false);
   const [amount, setAmount] = useState('');
+  const [saving, setSaving] = useState(false);
   const [focus, setFocus] = useState<'ad' | 'tutar' | null>(null);
   const current = TYPES.find((t) => t.id === type)!;
   const value = parseTL(amount);
@@ -37,9 +47,6 @@ export default function IlkHesap() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.progress}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Geri" onPress={() => router.replace('/kilit')} style={styles.back}>
-              <LineIcon d={IconPaths.geri} size={22} color={Colors.text} strokeWidth={1.8} />
-            </Pressable>
             <View style={[styles.bar, styles.barOn]} />
             <View style={[styles.bar, styles.barOn]} />
             <AppText style={styles.step}>Adım 2 / 2</AppText>
@@ -114,9 +121,10 @@ export default function IlkHesap() {
         <View style={styles.footer}>
           <Button
             title="Hesabı ekle ve başla"
-            disabled={!valid}
-            onPress={() => {
-              addAccount({ type, name: name.trim(), amount: value ?? 0 });
+            disabled={!valid || saving}
+            onPress={async () => {
+              setSaving(true);
+              await addAccount({ type, name: name.trim(), amount: value ?? 0 });
               router.replace('/ana-sayfa');
             }}
           />
@@ -134,7 +142,6 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.background },
   content: { paddingHorizontal: 20, paddingBottom: 16 },
   progress: { height: 44, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  back: { width: 44, height: 44, marginLeft: -10, alignItems: 'center', justifyContent: 'center' },
   bar: { width: 24, height: 4, borderRadius: 2, backgroundColor: Colors.line },
   barOn: { backgroundColor: Colors.accent },
   step: { marginLeft: 'auto', fontFamily: Fonts.semibold, fontSize: 13, color: Colors.textSecondary },

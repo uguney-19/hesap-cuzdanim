@@ -1,0 +1,72 @@
+import * as Crypto from 'expo-crypto';
+import * as SQLite from 'expo-sqlite';
+import { Platform } from 'react-native';
+
+import { secureGet, secureSet } from './secure';
+
+const DB_NAME = 'akce.db';
+const KEY_NAME = 'akce.dbKey';
+const DB_VERSION = 1;
+
+export type OpenedDb = { db: SQLite.SQLiteDatabase; encrypted: boolean };
+
+const toHex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+
+/** 256 bit rastgele anahtar; ilk açılışta üretilir, yalnızca güvenli kasada durur. */
+async function getOrCreateKey(): Promise<string> {
+  const existing = await secureGet(KEY_NAME);
+  if (existing) return existing;
+  const key = toHex(await Crypto.getRandomBytesAsync(32));
+  await secureSet(KEY_NAME, key);
+  return key;
+}
+
+/**
+ * Veritabanını açar ve SQLCipher ile şifreler.
+ * SQLCipher yalnızca uygulamanın kendi derlemesinde var (Expo Go'da yok). Orada `PRAGMA key`
+ * hata vermeden hiçbir şey yapmaz ve veri şifresiz yazılır; bu yüzden önce `cipher_version` denetlenir.
+ * Yayın derlemesinde SQLCipher yoksa veritabanı hiç açılmaz.
+ */
+export async function openDb(): Promise<OpenedDb> {
+  const db = await SQLite.openDatabaseAsync(DB_NAME);
+  let encrypted = false;
+
+  if (Platform.OS !== 'web') {
+    const cipher = await db.getFirstAsync<{ cipher_version: string }>('PRAGMA cipher_version');
+    if (cipher?.cipher_version) {
+      const key = await getOrCreateKey();
+      // Ham anahtar biçimi (x'..'): SQLCipher anahtar türetme adımını atlar.
+      await db.execAsync(`PRAGMA key = "x'${key}'"`);
+      encrypted = true;
+    } else if (!__DEV__) {
+      await db.closeAsync();
+      throw new Error('SQLCipher bulunamadı: veriler şifresiz yazılmasın diye veritabanı açılmadı.');
+    } else {
+      console.warn('[Akçe] SQLCipher yok (Expo Go?). Geliştirme modunda veritabanı ŞİFRESİZ.');
+    }
+  }
+
+  await migrate(db);
+  return { db, encrypted };
+}
+
+async function migrate(db: SQLite.SQLiteDatabase) {
+  const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+  let version = row?.user_version ?? 0;
+  if (version >= DB_VERSION) return;
+
+  if (version === 0) {
+    await db.execAsync(`
+      PRAGMA journal_mode = WAL;
+      CREATE TABLE IF NOT EXISTS accounts (
+        id TEXT PRIMARY KEY NOT NULL,
+        type TEXT NOT NULL CHECK (type IN ('banka', 'kart', 'nakit', 'altin')),
+        name TEXT NOT NULL,
+        amount_kurus INTEGER NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      );
+    `);
+    version = 1;
+  }
+  await db.execAsync(`PRAGMA user_version = ${version}`);
+}

@@ -8,13 +8,14 @@
     "scheme": "akce",
     "userInterfaceStyle": "dark",
     "android": {
-      "package": "com.akce.app",
+      "package": "com.southware.akce",
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "backgroundColor": "#0B0E13"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "allowBackup": false
     },
     "web": {
       "output": "static",
@@ -28,6 +29,25 @@
           "backgroundColor": "#0B0E13",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 140
+        }
+      ],
+      [
+        "expo-sqlite",
+        {
+          "useSQLCipher": true
+        }
+      ],
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": true,
+          "faceIDPermission": "Akçe kilidini Face ID ile açmak için kullanılır."
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Akçe kilidini Face ID ile açmak için kullanılır."
         }
       ]
     ],
