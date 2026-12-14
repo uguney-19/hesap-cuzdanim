@@ -1,4 +1,4 @@
-# Kişisel Finans Uygulaması (çalışma adı: Hesap Cüzdanım)
+# Akçe: Kişisel Finans Uygulaması (çalışma adı)
 
 Harcamaları, banka hesaplarını, kredi kartlarını, nakit ve yatırımları tek yerde takip eden uygulama.
 Hedef platformlar: **Android → iOS → Web** (tek kod tabanı).
@@ -22,6 +22,17 @@ Hedef platformlar: **Android → iOS → Web** (tek kod tabanı).
 | 2026-12-14 | İsim: "Hesap Cüzdanım" yerine **yeni isim** aranacak. |
 | 2026-12-14 | Canlı 3D (Three.js) **Aşama 2**'de. İlk sürümde Meshy modelleri sabit görsel (PNG) olarak kullanılacak. |
 | 2026-12-14 | Gelir modeli: Freemium + abonelik (aylık/yıllık). Reklam yok veya çok sınırlı. |
+| 2026-12-14 | Çalışma adı **Akçe** (isim kontrolleri tamamlanınca kesinleşecek). |
+| 2026-12-14 | İlk 3 ekran Figma'da çizildi: Ana Sayfa, Hızlı İşlem Ekle, Kredi Kartı Detayı. |
+
+## Tasarım dosyası
+
+Figma: [Akçe – Uygulama Ekranları](https://www.figma.com/design/IvefigYw82cllCUbBcy2Zz)
+
+- **Ekranlar** sayfası: 01 Ana Sayfa · 02 Hızlı İşlem Ekle · 03 Kredi Kartı Detayı
+- **Bileşenler** sayfası: 25 çizgi ikon, işlem satırı, kategori çipi, tuş, buton, bölüm başlığı, alt menü, durum çubuğu
+- Renkler ve ölçüler Figma değişkeni olarak tanımlı (Akçe Renkler, Akçe Ölçüler); yazı stilleri Manrope.
+- Not: Ücretsiz Figma planı tek renk modu destekliyor. Şimdilik sadece koyu tema var, açık tema kodlama aşamasında eklenecek.
 
 ## Yol haritası
 
