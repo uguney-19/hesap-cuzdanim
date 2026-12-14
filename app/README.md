@@ -31,6 +31,7 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 | Hesap ekle | `src/app/hesap-ekle.tsx` | İlk hesap formunun aynısı (`src/components/account-form.tsx`) |
 | Hesap detayı | `src/app/hesap/[id].tsx` | Bakiye (kartta borç, limit çubuğu), hareketler, "Borç öde", "Harcama/İşlem ekle", hesabı sil (onaylı) |
 | Hesap düzenle | `src/app/hesap-duzenle/[id].tsx` | Ad, açılış bakiyesi/limit, kartta kesim ve son ödeme günü; tür değişmez |
+| Raporlar | `src/app/raporlar.tsx` | Ana sayfadaki ay kartından açılır. 6 aylık gider trendi (çubuğa dokununca o ay), kategori dağılımı, gelir-gider dengesi, önümüzdeki 6 ayın taksiti. Her kartın altında tek cümlelik içgörü |
 | Bütçe düzenle | `src/app/butce.tsx` | Her gider kategorisine aylık limit; "Öneri · geçen ay" ipucu, boşları son 3 ayın ortalamasıyla doldurma, aylık toplam |
 | Düzenli işlem | `src/app/duzenli/[id].tsx` | Tekrar kuralının tutarı, günü, hesabı; "Tekrarı durdur" (eklenmiş işlemler kalır) |
 
@@ -53,6 +54,13 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 - Bu ay için kalan gün (bugün dahil) ve "günde X harcayabilirsin" gösterilir; geçmiş aylarda yalnızca sonuç.
 - Tek cümlelik uyarı önceliği: aşan kategori (diğer kategorilerdeki payla dengeleme önerisi) → yaklaşan kategori → "Plan yolunda". Yüzde ekleri Türkçe ses uyumuna göre (%98'i, %90'ı, %86'sı).
 - Ana sayfada bütçe kartı; bütçe yoksa ve işlem varsa "Aylık bütçe kur" satırı.
+
+### Raporlar (`src/lib/report.ts`)
+
+- Gider bütçedeki gibi sayılır: taksit her ay kendi payı kadar. Ana sayfadaki "Aralık gideri" ise işlem tarihindeki tam tutardır; taksitli alışveriş olan ayda ikisi farklı çıkar.
+- Ortalama: içinde gider olan, bitmiş aylar (bu ay yarım olduğu için girmez), son 6 ay.
+- Kategori listesi en çok 6 satır; fazlası "Diğer"de toplanır. Tek renk: kategori ikon ve adıyla ayırt edilir.
+- İçgörüler: ortalamaya göre fark; geçen aya göre en çok artan kategori (en az 100 TL), yoksa en büyük pay; gelirin yüzde kaçının harcandığı. Türkçe ekler (Market'te, Kafe'de, %30'u) kurala göre.
 
 ### Hızlı girişin kuralları
 
@@ -97,6 +105,6 @@ npx expo start --dev-client
 ## Henüz olmayanlar
 
 - Arama/filtre, kullanıcı kategorileri.
-- Raporlar, bildirimler (bütçe %80 uyarısı dahil).
+- Bildirimler (bütçe %80 uyarısı dahil).
 - PIN değiştirme ve "PIN'imi unuttum" (verileri silip baştan başlama) ayarlar ekranıyla gelecek.
 - Şifreli yedek dosyası dışa/içe aktarma.

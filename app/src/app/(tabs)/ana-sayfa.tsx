@@ -60,7 +60,11 @@ export default function AnaSayfa() {
           <AppText style={styles.cardSub}>{accounts.length === 0 ? 'Henüz hesap eklenmedi' : `${accounts.length} hesap · kart borçları düşülmüş`}</AppText>
         </View>
 
-        <View style={styles.month}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${monthName(month)} gideri ${formatTL(totals.gider / 100)}, geliri ${formatTL(totals.gelir / 100)}. Raporları aç`}
+          onPress={() => router.push('/raporlar')}
+          style={({ pressed }) => [styles.month, pressed && { opacity: 0.7 }]}>
           <View style={styles.monthCell}>
             <AppText style={styles.monthLabel}>{monthName(month)} gideri</AppText>
             <AppText style={styles.monthValue}>{formatTL(totals.gider / 100)}</AppText>
@@ -69,7 +73,11 @@ export default function AnaSayfa() {
             <AppText style={styles.monthLabel}>{monthName(month)} geliri</AppText>
             <AppText style={[styles.monthValue, { color: Colors.income }]}>+{formatTL(totals.gelir / 100)}</AppText>
           </View>
-        </View>
+          <View style={styles.monthMore}>
+            <AppText style={styles.monthMoreText}>Raporlar</AppText>
+            <LineIcon d={IconPaths.sag} size={14} color={Colors.accent} />
+          </View>
+        </Pressable>
 
         {budget ? (
           <Pressable
@@ -211,7 +219,9 @@ const styles = StyleSheet.create({
   devNoteText: { fontSize: 12, lineHeight: 17, color: Colors.warning },
   card: { padding: 20, borderRadius: Radius.card, backgroundColor: Colors.surface1, borderWidth: 1, borderColor: Colors.line, gap: 6 },
   cardSub: { fontSize: 13, color: Colors.textSecondary },
-  month: { flexDirection: 'row', borderRadius: Radius.card, backgroundColor: Colors.surface1, paddingVertical: 14 },
+  month: { flexDirection: 'row', flexWrap: 'wrap', borderRadius: Radius.card, backgroundColor: Colors.surface1, paddingTop: 14 },
+  monthMore: { width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 12, minHeight: 40, borderTopWidth: 1, borderTopColor: Colors.line },
+  monthMoreText: { fontFamily: Fonts.semibold, fontSize: 13, color: Colors.accent },
   monthCell: { flex: 1, alignItems: 'center', gap: 4 },
   monthDivider: { borderLeftWidth: 1, borderLeftColor: Colors.line },
   monthLabel: { fontSize: 12, color: Colors.textSecondary },
