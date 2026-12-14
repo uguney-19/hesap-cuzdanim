@@ -6,7 +6,7 @@ import { secureGet, secureSet } from './secure';
 
 const DB_NAME = 'akce.db';
 const KEY_NAME = 'akce.dbKey';
-const DB_VERSION = 6;
+const DB_VERSION = 7;
 
 export type OpenedDb = { db: SQLite.SQLiteDatabase; encrypted: boolean };
 
@@ -156,6 +156,19 @@ async function migrate(db: SQLite.SQLiteDatabase) {
       COMMIT;
     `);
     version = 6;
+  }
+  if (version === 6) {
+    // v7: kategori bazlı aylık bütçe; her ay geçerli, kullanıcı değiştirene kadar.
+    await db.execAsync(`
+      BEGIN;
+      CREATE TABLE budgets (
+        category TEXT PRIMARY KEY NOT NULL,
+        limit_kurus INTEGER NOT NULL CHECK (limit_kurus > 0)
+      );
+      PRAGMA user_version = 7;
+      COMMIT;
+    `);
+    version = 7;
   }
   await db.execAsync(`PRAGMA user_version = ${version}`);
 }

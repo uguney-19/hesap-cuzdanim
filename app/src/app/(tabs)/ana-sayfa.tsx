@@ -8,15 +8,20 @@ import { Colors, Fonts, Radius } from '@/constants/theme';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { categoryById } from '@/constants/categories';
 import { nextDate } from '@/lib/recurring';
+import { summarize, type BudgetState } from '@/lib/budget';
 import { bestCardToday, cardCycle, daysBetween, relativeDays } from '@/lib/card';
 import { localDate, longDate, monthKey, monthName, monthTotals, netWorthKurus, newestFirst } from '@/lib/ledger';
 import { formatTL } from '@/lib/money';
 import { useAppState } from '@/state/app-state';
 
+const BUDGET_COLOR: Record<BudgetState, string> = { rahat: Colors.accent, yaklasti: Colors.warning, asti: Colors.expense };
+const tl0 = (kurus: number) => formatTL(kurus / 100, kurus % 100 ? 2 : 0);
+const openBudget = () => router.push({ pathname: '/planla', params: { gorunum: 'butce', t: String(Date.now()) } });
+
 const whenText = (days: number) => (days === 0 ? 'Bugün' : days === 1 ? 'Yarın' : `${days} gün sonra`);
 
 export default function AnaSayfa() {
-  const { accounts, transactions, recurring, encrypted } = useAppState();
+  const { accounts, transactions, recurring, budgets, encrypted } = useAppState();
   const month = monthKey(localDate());
   const totals = monthTotals(transactions, month);
   const net = netWorthKurus(accounts, transactions);
@@ -36,6 +41,8 @@ export default function AnaSayfa() {
     .map((r) => ({ rule: r, date: nextDate(r, today) }))
     .filter((x) => x.date && daysBetween(today, x.date) <= 7)
     .sort((a, b) => a.date.localeCompare(b.date));
+
+  const budget = budgets.length > 0 ? summarize(budgets, transactions, month, today) : null;
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
@@ -63,6 +70,41 @@ export default function AnaSayfa() {
             <AppText style={[styles.monthValue, { color: Colors.income }]}>+{formatTL(totals.gelir / 100)}</AppText>
           </View>
         </View>
+
+        {budget ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${monthName(month)} bütçesi: ${tl0(budget.spentKurus)} / ${tl0(budget.limitKurus)}`}
+            onPress={openBudget}
+            style={({ pressed }) => [styles.budget, pressed && { opacity: 0.7 }]}>
+            <View style={styles.budgetTop}>
+              <AppText style={styles.payTitle}>{monthName(month)} bütçesi</AppText>
+              <AppText style={styles.cardSub}>
+                <AppText style={styles.budgetSpent}>{tl0(budget.spentKurus)}</AppText> / {tl0(budget.limitKurus)}
+              </AppText>
+            </View>
+            <View style={styles.budgetTrack}>
+              <View
+                style={[
+                  styles.budgetFill,
+                  { width: `${Math.min(100, (budget.spentKurus / budget.limitKurus) * 100)}%`, backgroundColor: BUDGET_COLOR[budget.state] },
+                ]}
+              />
+            </View>
+            <AppText style={styles.cardSub}>
+              {budget.spentKurus <= budget.limitKurus
+                ? `${budget.daysLeft} gün kaldı · günde ${tl0(budget.perDayKurus ?? 0)} harcayabilirsin`
+                : `Plan ${tl0(budget.spentKurus - budget.limitKurus)} aşıldı · dengelemek için bütçeye bak`}
+            </AppText>
+          </Pressable>
+        ) : (
+          transactions.length > 0 && (
+            <Pressable accessibilityRole="button" onPress={openBudget} style={({ pressed }) => [styles.budgetPrompt, pressed && { opacity: 0.7 }]}>
+              <AppText style={styles.budgetPromptText}>Aylık bütçe kur</AppText>
+              <LineIcon d={IconPaths.sag} size={16} color={Colors.accent} />
+            </Pressable>
+          )
+        )}
 
         {upcoming.length + upcomingRecurring.length > 0 && (
           <View style={styles.section}>
@@ -186,4 +228,11 @@ const styles = StyleSheet.create({
   sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   link: { fontFamily: Fonts.semibold, fontSize: 14, color: Colors.accent },
   list: { borderRadius: Radius.card, backgroundColor: Colors.surface1, paddingHorizontal: 14, paddingVertical: 4 },
+  budget: { padding: 16, borderRadius: Radius.card, backgroundColor: Colors.surface1, gap: 10 },
+  budgetTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 },
+  budgetSpent: { fontFamily: Fonts.bold, fontSize: 13, color: Colors.text },
+  budgetTrack: { height: 8, borderRadius: 4, backgroundColor: Colors.line, overflow: 'hidden' },
+  budgetFill: { height: 8, borderRadius: 4 },
+  budgetPrompt: { minHeight: 48, paddingHorizontal: 16, borderRadius: Radius.card, backgroundColor: Colors.surface1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  budgetPromptText: { fontFamily: Fonts.semibold, fontSize: 15, color: Colors.accent },
 });

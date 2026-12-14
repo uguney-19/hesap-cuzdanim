@@ -1,8 +1,9 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BudgetPlan } from '@/components/budget-plan';
 import { InstallmentPlan } from '@/components/installment-plan';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { MonthCalendar } from '@/components/month-calendar';
@@ -15,6 +16,9 @@ import { dayText, upcomingInMonth } from '@/lib/recurring';
 import { dayLabel, localDate, monthKey, monthName } from '@/lib/ledger';
 import { formatTL } from '@/lib/money';
 import { useAppState } from '@/state/app-state';
+
+type PlanView = 'odemeler' | 'taksitler' | 'butce';
+const isView = (v: unknown): v is PlanView => v === 'odemeler' || v === 'taksitler' || v === 'butce';
 
 const DOT = { 'son-odeme': Colors.expense, kesim: Colors.info, tekrar: Colors.accent } as const;
 
@@ -31,13 +35,20 @@ type Item = {
   onPress: () => void;
 };
 
-/** Planla (docs/03): ödeme takvimi. Taksit takvimi ve bütçe sonraki dilimlerde buraya eklenecek. */
+/** Planla (docs/03): ödeme takvimi, taksit takvimi ve bütçe. `?gorunum=butce` ile doğrudan bütçe açılır. */
 export default function Planla() {
   const { accounts, transactions, recurring } = useAppState();
   const today = localDate();
   const [month, setMonth] = useState(monthKey(today));
   const [day, setDay] = useState<string | null>(null);
-  const [view, setView] = useState<'odemeler' | 'taksitler'>('odemeler');
+  const { gorunum, t } = useLocalSearchParams<{ gorunum?: string; t?: string }>();
+  const [view, setView] = useState<PlanView>(isView(gorunum) ? gorunum : 'odemeler');
+  // Sekme zaten açıkken ana sayfadan gelen bağlantı da görünümü değiştirsin (`t` her bağlantıda yeni).
+  const [seenLink, setSeenLink] = useState(t);
+  if (t !== seenLink) {
+    setSeenLink(t);
+    if (isView(gorunum)) setView(gorunum);
+  }
 
   const cards = accounts.filter((a) => a.type === 'kart');
   const configured = cards.filter((c) => c.statementDay && c.dueDay);
@@ -85,6 +96,7 @@ export default function Planla() {
             [
               ['odemeler', 'Ödemeler'],
               ['taksitler', 'Taksitler'],
+              ['butce', 'Bütçe'],
             ] as const
           ).map(([id, label]) => (
             <Pressable key={id} accessibilityRole="tab" aria-selected={view === id} onPress={() => setView(id)} style={[styles.segItem, view === id && styles.segOn]}>
@@ -93,7 +105,9 @@ export default function Planla() {
           ))}
         </View>
 
-        {view === 'taksitler' ? (
+        {view === 'butce' ? (
+          <BudgetPlan />
+        ) : view === 'taksitler' ? (
           <InstallmentPlan />
         ) : configured.length === 0 && recurring.length === 0 ? (
           <>

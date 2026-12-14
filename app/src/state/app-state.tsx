@@ -5,6 +5,7 @@ import { AppState as RNAppState } from 'react-native';
 import { deleteAccount, insertAccount, listAccounts, updateAccount, type Account, type AccountEdit } from '@/storage/accounts';
 import { deleteTransaction, insertTransaction, listTransactions, updateTransaction, type Transaction } from '@/storage/transactions';
 import { authenticateBiometric, biometricAvailable } from '@/storage/biometric';
+import { listBudgets, replaceBudgets, type Budget } from '@/storage/budgets';
 import { catchUpRecurring, deleteRecurring, insertRecurring, listRecurring, updateRecurring, type RecurringRule } from '@/storage/recurring';
 import { localDate } from '@/lib/ledger';
 import { openDb } from '@/storage/db';
@@ -13,6 +14,7 @@ import { getBiometricPref, hasPin, resetFailures, savePin, verifyPin, type Verif
 export type { Account, AccountType } from '@/storage/accounts';
 export type { Transaction } from '@/storage/transactions';
 export type { RecurringRule } from '@/storage/recurring';
+export type { Budget } from '@/storage/budgets';
 
 /** Arka planda bu süreden uzun kalınca uygulama yeniden kilitlenir. */
 const RELOCK_AFTER_MS = 30_000;
@@ -27,6 +29,7 @@ type Ctx = {
   accounts: Account[];
   transactions: Transaction[];
   recurring: RecurringRule[];
+  budgets: Budget[];
   completeSetup: (pin: string, biometric: boolean) => Promise<void>;
   unlockWithPin: (pin: string) => Promise<VerifyResult>;
   unlockWithBiometric: () => Promise<boolean>;
@@ -39,6 +42,8 @@ type Ctx = {
   deleteRecurring: (id: string) => Promise<void>;
   updateTransaction: (t: Transaction) => Promise<void>;
   deleteTransaction: (id: string) => Promise<void>;
+  /** Bütçenin tamamını değiştirir; listede olmayan kategorinin bütçesi kalkar. */
+  saveBudgets: (b: Budget[]) => Promise<void>;
 };
 
 const AppStateContext = createContext<Ctx | null>(null);
@@ -52,6 +57,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [recurring, setRecurring] = useState<RecurringRule[]>([]);
+  const [budgets, setBudgets] = useState<Budget[]>([]);
   const backgroundAt = useRef<number | null>(null);
 
   useEffect(() => {
@@ -85,6 +91,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           setAccounts([]);
           setTransactions([]);
           setRecurring([]);
+          setBudgets([]);
         }
       }
     });
@@ -98,6 +105,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setAccounts(await listAccounts(db));
     setTransactions(await listTransactions(db));
     setRecurring(await listRecurring(db));
+    setBudgets(await listBudgets(db));
   }, [db]);
 
   const value: Ctx = {
@@ -108,6 +116,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     accounts,
     transactions,
     recurring,
+    budgets,
     completeSetup: async (pin, bio) => {
       const useBio = bio && (await biometricAvailable());
       await savePin(pin, useBio);
@@ -186,6 +195,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       if (!db) return;
       await deleteTransaction(db, id);
       setTransactions((prev) => prev.filter((t) => t.id !== id));
+    },
+    saveBudgets: async (b) => {
+      if (!db) return;
+      const clean = b.filter((x) => x.limitKurus > 0);
+      await replaceBudgets(db, clean);
+      setBudgets(clean);
     },
   };
 
