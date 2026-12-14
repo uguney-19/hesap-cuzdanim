@@ -7,7 +7,7 @@
 1. Meshy'de **Text to 3D** bölümünü açın.
 2. Ayarları aşağıdaki gibi yapın. Meshy'nin ekranındaki adlar sürüme göre biraz farklı olabilir.
 3. **Nesne tarifi** kutusuna o görselin tarifini yapıştırın. Kopyalarken İngilizce bırakın: Meshy İngilizce tarifte daha iyi sonuç verir.
-4. Doku (texture) için ayrı bir kutu varsa oraya **ortak doku tarifini** yapıştırın.
+4. Her tarif malzemeyi de içerir, tek başına yeterli. Doku (texture) için ayrı bir kutu çıkarsa oraya **ortak doku tarifini** yapıştırın.
 5. Meshy birkaç taslak üretir. **Hatları en sade ve temiz olanı** seçin, sonra dokulu son hâlini üretin (Refine / Texture).
 6. Yazı, harf, rakam ya da logo çıktıysa o taslağı atıp yeniden üretin.
 7. **GLB** biçiminde indirin ve dosyayı aşağıdaki tablodaki adla kaydedin.
@@ -45,44 +45,44 @@ brushed champagne gold metal with a soft satin finish, smoked dark tinted glass,
 ### 1 · Sikke (logo adayı)
 Akçe, Osmanlı'nın gümüş sikkesinin adı. Ortadaki sekiz köşeli yıldız Anadolu'ya özgü bir motif; logo olarak harf kullanmadan "bize ait" bir his verir.
 ```
-a thick modern coin with a raised eight-pointed star motif in the center and a finely reeded edge, premium minimal 3D object, brushed champagne gold with a smoked dark glass inlay ring, smooth rounded edges, subtle bevels, clean geometry, no text, no logo, luxury fintech style, high detail, single object, centered
+A thick modern coin with a raised eight-pointed star motif in the center, a smoked dark glass inlay ring and a finely reeded edge, premium minimal 3D object, brushed champagne gold metal with satin finish and smoked dark tinted glass, smooth rounded edges, subtle bevels, clean geometry, no text, no letters, no numbers, no logo, luxury fintech style, high detail, single object, centered
 ```
 
 ### 2 · Kasa kapısı
 ```
-a compact round bank vault door slightly open, with a central spoke wheel handle and heavy locking bolts, premium minimal 3D object, brushed champagne gold and smoked dark glass materials, smooth rounded edges, subtle bevels, clean geometry, no text, no logo, luxury fintech style, high detail, single object, centered
+A compact round bank vault door, slightly open, with a central spoke wheel handle and heavy locking bolts, premium minimal 3D object, brushed champagne gold metal with satin finish and smoked dark tinted glass, smooth rounded edges, subtle bevels, clean geometry, no text, no letters, no numbers, no logo, luxury fintech style, high detail, single object, centered
 ```
 
 ### 3 · Kartlar
 Simetriyi kapatın.
 ```
-three blank premium credit cards fanned out and floating in a loose stack, rounded corners, a small chip on the top card, premium minimal 3D object, brushed champagne gold and smoked dark glass materials, subtle bevels, clean geometry, no text, no numbers, no logo, luxury fintech style, high detail, centered
+Three blank premium credit cards fanned out and floating in a loose stack, rounded corners, a small chip on the top card, premium minimal 3D object, brushed champagne gold metal with satin finish and smoked dark tinted glass, smooth rounded edges, subtle bevels, clean geometry, no text, no letters, no numbers, no logo, luxury fintech style, high detail, single object, centered
 ```
 
 ### 4 · Yükselen grafik
 Simetriyi kapatın.
 ```
-a small sculpture of four rising bars of increasing height on a thin rounded base, with a smooth upward arrow arcing above them, premium minimal 3D object, brushed champagne gold and smoked dark glass materials, smooth rounded edges, subtle bevels, clean geometry, no text, no logo, luxury fintech style, high detail, single object, centered
+A small sculpture of four rising bars of increasing height on a thin rounded base, with a smooth upward arrow arcing above them, premium minimal 3D object, brushed champagne gold metal with satin finish and smoked dark tinted glass, smooth rounded edges, subtle bevels, clean geometry, no text, no letters, no numbers, no logo, luxury fintech style, high detail, single object, centered
 ```
 
 ### 5 · Cüzdan
 ```
-a slim folded wallet made of dark charcoal leather with a brushed champagne gold clasp, slightly open, premium minimal 3D object, smooth rounded edges, subtle stitching, clean geometry, no text, no logo, luxury fintech style, high detail, single object, centered
+A slim folded wallet in dark charcoal leather with a brushed champagne gold clasp, slightly open, premium minimal 3D object, brushed champagne gold metal with satin finish and smoked dark tinted glass, smooth rounded edges, subtle bevels, clean geometry, no text, no letters, no numbers, no logo, luxury fintech style, high detail, single object, centered
 ```
 
 ### 6 · Takvim
 ```
-a small desk calendar block with blank pages and a large raised check mark standing in front of it, premium minimal 3D object, brushed champagne gold and smoked dark glass materials, smooth rounded edges, subtle bevels, clean geometry, no text, no numbers, no logo, luxury fintech style, high detail, single object, centered
+A small desk calendar block with blank pages and a large raised check mark standing in front of it, premium minimal 3D object, brushed champagne gold metal with satin finish and smoked dark tinted glass, smooth rounded edges, subtle bevels, clean geometry, no text, no letters, no numbers, no logo, luxury fintech style, high detail, single object, centered
 ```
 
 ### 7 · Kilit
 ```
-a rounded padlock with a brushed champagne gold shackle and a smoked dark glass body, a small gold keyhole in the center, premium minimal 3D object, smooth rounded edges, subtle bevels, clean geometry, no text, no logo, luxury fintech style, high detail, single object, centered
+A rounded padlock with a gold shackle, a smoked dark glass body and a small gold keyhole in the center, premium minimal 3D object, brushed champagne gold metal with satin finish and smoked dark tinted glass, smooth rounded edges, subtle bevels, clean geometry, no text, no letters, no numbers, no logo, luxury fintech style, high detail, single object, centered
 ```
 
 ### 8 · Kupa
 ```
-a minimal trophy cup with two slim handles on a short cylindrical base, premium minimal 3D object, brushed champagne gold cup on a smoked dark glass base, smooth rounded edges, subtle bevels, clean geometry, no text, no logo, luxury fintech style, high detail, single object, centered
+A minimal trophy cup with two slim handles on a short cylindrical smoked dark glass base, premium minimal 3D object, brushed champagne gold metal with satin finish and smoked dark tinted glass, smooth rounded edges, subtle bevels, clean geometry, no text, no letters, no numbers, no logo, luxury fintech style, high detail, single object, centered
 ```
 
 ## Dosyaları bana iletmek
