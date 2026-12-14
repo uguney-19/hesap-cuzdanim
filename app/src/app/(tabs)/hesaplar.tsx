@@ -7,7 +7,7 @@ import { IconPaths, LineIcon } from '@/components/line-icon';
 import { AppText, Button } from '@/components/ui';
 import { Colors, Fonts, Radius } from '@/constants/theme';
 import { balances, netWorthKurus, type AccountType } from '@/lib/ledger';
-import { formatTL } from '@/lib/money';
+import { useMoney } from '@/hooks/use-money';
 import { useAppState } from '@/state/app-state';
 
 const GROUPS: { type: AccountType; label: string }[] = [
@@ -18,6 +18,7 @@ const GROUPS: { type: AccountType; label: string }[] = [
 ];
 
 export default function Hesaplar() {
+  const { formatTL } = useMoney();
   const { accounts, transactions } = useAppState();
   const b = balances(accounts, transactions);
 

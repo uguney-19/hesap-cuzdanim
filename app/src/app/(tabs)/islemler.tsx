@@ -8,10 +8,11 @@ import { EmptyState, TxRow } from '@/components/tx-row';
 import { AppText } from '@/components/ui';
 import { Colors, Fonts, Radius } from '@/constants/theme';
 import { dayLabel, groupByDay, localDate, monthKey, monthLabel, monthTotals, shiftMonth } from '@/lib/ledger';
-import { formatTL } from '@/lib/money';
+import { useMoney } from '@/hooks/use-money';
 import { useAppState } from '@/state/app-state';
 
 export default function Islemler() {
+  const { formatTL } = useMoney();
   const { accounts, transactions } = useAppState();
   const thisMonth = monthKey(localDate());
   const [month, setMonth] = useState(thisMonth);

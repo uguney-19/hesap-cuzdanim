@@ -23,7 +23,7 @@ import {
   type EntryKind,
   type TxKind,
 } from '@/lib/ledger';
-import { formatTL } from '@/lib/money';
+import { useMoney } from '@/hooks/use-money';
 import { useAppState, type Account, type Transaction } from '@/state/app-state';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', 'sil'];
@@ -46,6 +46,7 @@ type Panel = 'tuslar' | 'tarih' | 'not' | 'taksit';
 export type TxFormPreset = { kind?: TxKind; accountId?: string; toId?: string };
 
 export function TxForm({ editing, preset }: { editing?: Transaction; preset?: TxFormPreset }) {
+  const { formatTL } = useMoney();
   const { accounts, transactions, addTransaction, updateTransaction, deleteTransaction } = useAppState();
   const today = localDate();
   const tDefaults = transferDefaults(transactions, accounts);

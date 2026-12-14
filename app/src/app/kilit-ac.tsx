@@ -89,6 +89,9 @@ export default function KilitAc() {
           ) : null
         }
       />
+      <Pressable accessibilityRole="button" onPress={() => router.push('/verileri-sil')} style={styles.forgot} hitSlop={6}>
+        <AppText style={styles.forgotText}>{"PIN'imi unuttum"}</AppText>
+      </Pressable>
     </SafeAreaView>
   );
 }
@@ -100,5 +103,7 @@ const styles = StyleSheet.create({
   image: { width: 120, height: 120 },
   hint: { textAlign: 'center', marginTop: 12, minHeight: 20, fontSize: 13, color: Colors.textSecondary, fontFamily: Fonts.medium },
   spacer: { flex: 1 },
+  forgot: { alignSelf: 'center', minHeight: 44, paddingHorizontal: 16, justifyContent: 'center', marginTop: 8 },
+  forgotText: { fontFamily: Fonts.semibold, fontSize: 14, color: Colors.textSecondary },
   bioKey: { width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center' },
 });

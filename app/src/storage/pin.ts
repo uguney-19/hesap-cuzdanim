@@ -47,6 +47,11 @@ export async function getBiometricPref(): Promise<boolean> {
   return (await read())?.biometric ?? false;
 }
 
+export async function setBiometricPref(v: boolean): Promise<void> {
+  const r = await read();
+  if (r) await write({ ...r, biometric: v });
+}
+
 /** Şu an bekleme süresindeyse bitiş zamanı (ms), değilse 0. */
 export async function lockedUntil(): Promise<number> {
   const r = await read();

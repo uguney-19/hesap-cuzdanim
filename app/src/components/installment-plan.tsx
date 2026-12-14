@@ -9,7 +9,7 @@ import { categoryById } from '@/constants/categories';
 import { Colors, Fonts, Radius } from '@/constants/theme';
 import { activeInstallments, installmentLoad } from '@/lib/card';
 import { localDate, monthLabel, monthLocative, monthName } from '@/lib/ledger';
-import { formatTL } from '@/lib/money';
+import { useMoney } from '@/hooks/use-money';
 import { useAppState } from '@/state/app-state';
 
 const CHART_H = 132;
@@ -20,6 +20,7 @@ const SHORT = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 
  * Tek seri, tek renk. Seçili ayın değeri üstteki cümlede, kart kart dökümü altta metin olarak (renk tek başına anlam taşımaz).
  */
 export function InstallmentPlan() {
+  const { formatTL } = useMoney();
   const { accounts, transactions } = useAppState();
   const today = localDate();
   const cards = accounts.filter((a) => a.type === 'kart');

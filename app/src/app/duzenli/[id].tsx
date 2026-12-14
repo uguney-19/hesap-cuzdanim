@@ -9,7 +9,7 @@ import { AppText, Button } from '@/components/ui';
 import { categoryById } from '@/constants/categories';
 import { Colors, Fonts, Radius } from '@/constants/theme';
 import { localDate, longDate } from '@/lib/ledger';
-import { formatTL, parseTL } from '@/lib/money';
+import { formatPlain, parseTL } from '@/lib/money';
 import { dayText, nextDate } from '@/lib/recurring';
 import { useAppState, type RecurringRule } from '@/state/app-state';
 
@@ -34,7 +34,7 @@ function Edit() {
 /** Tekrar kuralı: tutar, gün ve hesap değişir; geçmiş işlemler olduğu gibi kalır. */
 function RuleForm({ rule }: { rule: RecurringRule }) {
   const { accounts, updateRecurring, deleteRecurring } = useAppState();
-  const [amount, setAmount] = useState(formatTL(rule.amountKurus / 100).replace(' ₺', ''));
+  const [amount, setAmount] = useState(formatPlain(rule.amountKurus / 100));
   const [day, setDay] = useState(String(rule.day));
   const [accountId, setAccountId] = useState(rule.accountId);
   const [confirm, setConfirm] = useState(false);

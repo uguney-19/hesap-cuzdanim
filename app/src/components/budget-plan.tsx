@@ -9,18 +9,18 @@ import { categoryById } from '@/constants/categories';
 import { Colors, Fonts, Radius } from '@/constants/theme';
 import { budgetInsight, suggestBudgets, summarize, type BudgetState } from '@/lib/budget';
 import { localDate, monthKey, monthLabel, shiftMonth } from '@/lib/ledger';
-import { formatTL } from '@/lib/money';
+import { useMoney } from '@/hooks/use-money';
 import { useAppState } from '@/state/app-state';
 
 /** Renk tek başına anlam taşımaz: yüzde ve kalan tutar her satırda yazılı. */
 const STATE_COLOR: Record<BudgetState, string> = { rahat: Colors.accent, yaklasti: Colors.warning, asti: Colors.expense };
-const tl = (kurus: number) => formatTL(kurus / 100, kurus % 100 ? 2 : 0);
 
 /**
  * Bütçe (docs/03): kategori limitleri, ilerleme çubukları, gün başına harcanabilir tutar, tek cümlelik içgörü.
  * Taksitli harcamalar her ay kendi payı kadar sayılır (`src/lib/budget.ts`).
  */
 export function BudgetPlan() {
+  const { tl, kurus } = useMoney();
   const { budgets, transactions, saveBudgets } = useAppState();
   const today = localDate();
   const [month, setMonth] = useState(monthKey(today));
@@ -94,7 +94,7 @@ export function BudgetPlan() {
 
       <View style={[styles.insight, s.state !== 'rahat' && { borderColor: STATE_COLOR[s.state] }]}>
         <LineIcon d={IconPaths.bilgi} size={18} color={STATE_COLOR[s.state]} />
-        <AppText style={styles.insightText}>{budgetInsight(s, label)}</AppText>
+        <AppText style={styles.insightText}>{budgetInsight(s, label, kurus)}</AppText>
       </View>
 
       <View style={styles.sectionHead}>

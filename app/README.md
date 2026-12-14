@@ -32,6 +32,9 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 | Hesap detayı | `src/app/hesap/[id].tsx` | Bakiye (kartta borç, limit çubuğu), hareketler, "Borç öde", "Harcama/İşlem ekle", hesabı sil (onaylı) |
 | Hesap düzenle | `src/app/hesap-duzenle/[id].tsx` | Ad, açılış bakiyesi/limit, kartta kesim ve son ödeme günü; tür değişmez |
 | Raporlar | `src/app/raporlar.tsx` | Ana sayfadaki ay kartından açılır. 6 aylık gider trendi (çubuğa dokununca o ay), kategori dağılımı, gelir-gider dengesi, önümüzdeki 6 ayın taksiti. Her kartın altında tek cümlelik içgörü |
+| Ayarlar | `src/app/ayarlar.tsx` | Ana sayfadaki dişli simgesinden. PIN'i değiştir, parmak iziyle aç (cihazda varsa; açarken parmak izi doğrulanır), tutarları gizle, tüm verilerimi sil |
+| PIN değiştir | `src/app/pin-degistir.tsx` | Mevcut PIN → yeni PIN → tekrar. Yanlış deneme sayacı ve bekleme süresi kilit ekranıyla ortak |
+| Verileri sil | `src/app/verileri-sil.tsx` | Ayarlardan ve kilit ekranındaki "PIN'imi unuttum"dan. "SİL" yazınca veritabanı dosyası, anahtarı ve PIN silinir, uygulama tanıtıma döner |
 | Bütçe düzenle | `src/app/butce.tsx` | Her gider kategorisine aylık limit; "Öneri · geçen ay" ipucu, boşları son 3 ayın ortalamasıyla doldurma, aylık toplam |
 | Düzenli işlem | `src/app/duzenli/[id].tsx` | Tekrar kuralının tutarı, günü, hesabı; "Tekrarı durdur" (eklenmiş işlemler kalır) |
 
@@ -62,6 +65,11 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 - Kategori listesi en çok 6 satır; fazlası "Diğer"de toplanır. Tek renk: kategori ikon ve adıyla ayırt edilir.
 - İçgörüler: ortalamaya göre fark; geçen aya göre en çok artan kategori (en az 100 TL), yoksa en büyük pay; gelirin yüzde kaçının harcandığı. Türkçe ekler (Market'te, Kafe'de, %30'u) kurala göre.
 
+### Tutarları gizle
+
+- Ayarlardan ya da ana sayfadaki göz simgesinden. Açıkken ekrandaki bütün tutarlar ve içgörü cümlelerindeki tutarlar "••• ₺" görünür; yüzdeler ve grafikler kalır. Girdi kutularında (düzenleme) gerçek tutar görünür.
+- Ekranlar tutarı `useMoney()` (`src/hooks/use-money.ts`) ile biçimler. Genel bir bayrak işe yaramaz: React Compiler biçimlendirmeyi saf sanıp eski metni önbellekte tutar. Yeni ekranda `formatTL`'yi doğrudan değil bu kancadan al.
+
 ### Hızlı girişin kuralları
 
 - Tutar uygulamanın kendi tuş takımıyla girilir (sistem klavyesi açılmaz). Kuruş en çok 2 hane, tutar en çok 999.999.999,99.
@@ -80,7 +88,7 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 
 | Ne | Nerede | Nasıl |
 |---|---|---|
-| Hesaplar ve işlemler | `akce.db` (SQLite) | **SQLCipher** ile şifreli. Tutarlar kuruş cinsinden tam sayı. Şema sürümü `PRAGMA user_version` ile (şu an 7: v3 transfer için `to_account_id`, v4 kartta `statement_day` ve `due_day`, v5 işlemde `installments`, v6 `recurring` tablosu, v7 `budgets` tablosu). Geçişler tek işlemde yapılır, yarım kalmaz. Yabancı anahtarlar açık. |
+| Hesaplar ve işlemler | `akce.db` (SQLite) | **SQLCipher** ile şifreli. Tutarlar kuruş cinsinden tam sayı. Şema sürümü `PRAGMA user_version` ile (şu an 8: v3 transfer için `to_account_id`, v4 kartta `statement_day` ve `due_day`, v5 işlemde `installments`, v6 `recurring` tablosu, v7 `budgets` tablosu, v8 `settings` tablosu). Geçişler tek işlemde yapılır, yarım kalmaz. Yabancı anahtarlar açık. |
 | Veritabanı anahtarı | Güvenli kasa (Android Keystore) | İlk açılışta rastgele 256 bit; yalnızca bu cihazda, cihaz kilidi açıkken okunur. |
 | PIN | Güvenli kasa | Düz metin değil, tuzlanmış SHA-256 özeti. |
 | Yanlış PIN | Güvenli kasa | 5 yanlıştan sonra 30 sn bekleme, her yeni yanlışta iki katı (en çok 15 dk). Uygulamayı kapatıp açmak sayacı sıfırlamaz. |
@@ -106,5 +114,4 @@ npx expo start --dev-client
 
 - Arama/filtre, kullanıcı kategorileri.
 - Bildirimler (bütçe %80 uyarısı dahil).
-- PIN değiştirme ve "PIN'imi unuttum" (verileri silip baştan başlama) ayarlar ekranıyla gelecek.
 - Şifreli yedek dosyası dışa/içe aktarma.

@@ -31,17 +31,18 @@ export function trendAverage(points: TrendPoint[], currentMonth: string): number
   return Math.round(done.reduce((s, p) => s + p.kurus, 0) / done.length);
 }
 
-export function trendInsight(point: TrendPoint, avg: number | null, currentMonth: string): string {
+/** İçgörülerde `fmt` tutarı biçimler (gizli modda "••• ₺"). */
+export function trendInsight(point: TrendPoint, avg: number | null, currentMonth: string, fmt: (kurus: number) => string = formatKurus): string {
   const loc = monthLocative(point.month);
   if (point.kurus === 0) return `${loc} gider kaydı yok.`;
   if (avg === null) return 'Ortalama için en az bir ayın tamamlanması gerekiyor.';
   if (point.month === currentMonth) {
-    if (point.kurus > avg) return `${monthName(point.month)} henüz bitmedi ama ortalamayı ${formatKurus(point.kurus - avg)} geçti.`;
+    if (point.kurus > avg) return `${monthName(point.month)} henüz bitmedi ama ortalamayı ${fmt(point.kurus - avg)} geçti.`;
     return `${monthName(point.month)} henüz bitmedi; bugüne kadar ortalamanın ${percentAccusative(Math.round((point.kurus / avg) * 100))} harcandı.`;
   }
   const d = point.kurus - avg;
   if (Math.abs(d) < avg * 0.05) return `${loc} ortalamaya yakın harcadın.`;
-  return d > 0 ? `${loc} ortalamanın ${formatKurus(d)} üstünde harcadın.` : `${loc} ortalamanın ${formatKurus(-d)} altında kaldın.`;
+  return d > 0 ? `${loc} ortalamanın ${fmt(d)} üstünde harcadın.` : `${loc} ortalamanın ${fmt(-d)} altında kaldın.`;
 }
 
 export type CategoryShare = { category: string; kurus: number; share: number };
@@ -83,8 +84,13 @@ export function biggestIncrease(txs: LedgerTx[], month: string): { category: str
   return sum(prev) === 0 ? null : best;
 }
 
-export function categoryInsight(shares: CategoryShare[], increase: { category: string; deltaKurus: number } | null, label: (c: string) => string): string {
-  if (increase) return `${withLocative(label(increase.category))} geçen aydan ${formatKurus(increase.deltaKurus)} fazla harcadın.`;
+export function categoryInsight(
+  shares: CategoryShare[],
+  increase: { category: string; deltaKurus: number } | null,
+  label: (c: string) => string,
+  fmt: (kurus: number) => string = formatKurus,
+): string {
+  if (increase) return `${withLocative(label(increase.category))} geçen aydan ${fmt(increase.deltaKurus)} fazla harcadın.`;
   const first = shares[0];
   if (!first) return '';
   return `En büyük pay ${label(first.category)}: giderin ${percentAccusative(Math.round(first.share * 100))}.`;
@@ -99,14 +105,14 @@ export function monthBalance(txs: LedgerTx[], month: string): MonthBalance {
   return { gelirKurus, giderKurus, netKurus: gelirKurus - giderKurus };
 }
 
-export function balanceInsight(b: MonthBalance): string {
+export function balanceInsight(b: MonthBalance, fmt: (kurus: number) => string = formatKurus): string {
   if (b.gelirKurus === 0) {
     return b.giderKurus === 0 ? 'Bu ay için kayıt yok.' : 'Bu ay gelir kaydı yok. Maaşını eklersen ne kadarının kaldığını gösterebiliriz.';
   }
   if (b.netKurus >= 0) {
-    return `Gelirinin ${percentAccusative(Math.round((b.giderKurus / b.gelirKurus) * 100))} harcandı; ${formatKurus(b.netKurus)} arttı.`;
+    return `Gelirinin ${percentAccusative(Math.round((b.giderKurus / b.gelirKurus) * 100))} harcandı; ${fmt(b.netKurus)} arttı.`;
   }
-  return `Gider gelirden ${formatKurus(-b.netKurus)} fazla. Yaklaşan taksitlere Planla'dan bakabilirsin.`;
+  return `Gider gelirden ${fmt(-b.netKurus)} fazla. Yaklaşan taksitlere Planla'dan bakabilirsin.`;
 }
 
 /**

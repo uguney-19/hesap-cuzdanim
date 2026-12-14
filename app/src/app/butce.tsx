@@ -10,13 +10,13 @@ import { categoriesOf } from '@/constants/categories';
 import { Colors, Fonts, Radius } from '@/constants/theme';
 import { spentByCategory, suggestBudgets } from '@/lib/budget';
 import { localDate, monthKey, shiftMonth } from '@/lib/ledger';
-import { formatTL, parseTL } from '@/lib/money';
+import { formatPlain, parseTL } from '@/lib/money';
+import { useMoney } from '@/hooks/use-money';
 import { useAppState } from '@/state/app-state';
 
 const noWebOutline = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null;
-const tl = (kurus: number) => formatTL(kurus / 100, kurus % 100 ? 2 : 0);
 /** Girdi kutusu için: 550000 → "5.500", kuruş varsa "5.500,50". */
-const inputText = (kurus: number) => tl(kurus).replace(' ₺', '');
+const inputText = (kurus: number) => formatPlain(kurus / 100, kurus % 100 ? 2 : 0);
 
 export default function ButceScreen() {
   return (
@@ -28,6 +28,7 @@ export default function ButceScreen() {
 
 /** Kategori bazlı aylık limitler. Boş bırakılan kategorinin bütçesi yok; toplam, limitlerin toplamı. */
 function BudgetForm() {
+  const { tl } = useMoney();
   const { budgets, transactions, saveBudgets } = useAppState();
   const month = monthKey(localDate());
   const suggestion = Object.fromEntries(suggestBudgets(transactions, month).map((b) => [b.category, b.limitKurus]));

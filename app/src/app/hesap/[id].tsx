@@ -11,7 +11,7 @@ import { AppText, Button } from '@/components/ui';
 import { Colors, Fonts, Radius } from '@/constants/theme';
 import { cardCycle, daysBetween, futureInstallmentsKurus, relativeDays } from '@/lib/card';
 import { balances, dayLabel, groupByDay, localDate, longDate, touchesAccount } from '@/lib/ledger';
-import { formatTL } from '@/lib/money';
+import { useMoney } from '@/hooks/use-money';
 import { useAppState, type AccountType } from '@/state/app-state';
 
 const TYPE_LABEL: Record<AccountType, string> = {
@@ -156,6 +156,7 @@ function Hesap() {
 
 /** Kartın dönem bilgisi: son ödeme, dönem borcu ya da tahmini ekstre, asgari ödeme, sonraki kesim. */
 function CardCycleBox({ accountId }: { accountId: string }) {
+  const { formatTL } = useMoney();
   const { accounts, transactions } = useAppState();
   const card = accounts.find((a) => a.id === accountId)!;
   const today = localDate();

@@ -3,7 +3,7 @@ import { StyleSheet, View, type TextStyle } from 'react-native';
 import { AppText } from '@/components/ui';
 import { Colors, Fonts } from '@/constants/theme';
 import type { Balance } from '@/lib/ledger';
-import { formatTL } from '@/lib/money';
+import { useMoney } from '@/hooks/use-money';
 import type { Account } from '@/state/app-state';
 
 /**
@@ -11,6 +11,7 @@ import type { Account } from '@/state/app-state';
  * renk tek başına anlam taşımaz (docs/04).
  */
 export function AccountBalance({ account, balance, large }: { account: Account; balance: Balance; large?: boolean }) {
+  const { formatTL } = useMoney();
   const kart = account.type === 'kart';
   const k = balance.kurus;
   const sign = kart ? (k > 0 ? '−' : k < 0 ? '+' : '') : '';
@@ -29,6 +30,7 @@ export function AccountBalance({ account, balance, large }: { account: Account; 
 
 /** Kartın limit doluluk çubuğu ve "Kullanılabilir · limit" satırı. */
 export function CardLimit({ account, balance }: { account: Account; balance: Balance }) {
+  const { formatTL } = useMoney();
   const limit = account.openingKurus;
   const used = Math.max(0, Math.min(balance.kurus, limit));
   const pct = limit > 0 ? used / limit : 0;

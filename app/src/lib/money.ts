@@ -1,3 +1,9 @@
+/** "Tutarları gizle" açıkken ekranda tutarın yerine. Ekranlar biçimlendiriciyi useMoney()'den alır. */
+export const MASK = '••• ₺';
+
+/** Girdi kutusu için ₺'siz: 186350.5 → "186.350,50". Gizli modda da gerçek tutar (düzenlerken). */
+export const formatPlain = (value: number, decimals = 2) => formatTL(value, decimals).replace(' ₺', '');
+
 /** Türkiye biçimi: nokta binlik, virgül ondalık, ₺ sonda. Intl'e bağlı kalmadan. */
 export function formatTL(value: number, decimals = 2): string {
   const sign = value < 0 ? '−' : '';

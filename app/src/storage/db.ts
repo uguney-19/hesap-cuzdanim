@@ -2,11 +2,11 @@ import * as Crypto from 'expo-crypto';
 import * as SQLite from 'expo-sqlite';
 import { Platform } from 'react-native';
 
-import { secureGet, secureSet } from './secure';
+import { secureDelete, secureGet, secureSet } from './secure';
 
 const DB_NAME = 'akce.db';
 const KEY_NAME = 'akce.dbKey';
-const DB_VERSION = 7;
+const DB_VERSION = 8;
 
 export type OpenedDb = { db: SQLite.SQLiteDatabase; encrypted: boolean };
 
@@ -50,6 +50,16 @@ export async function openDb(): Promise<OpenedDb> {
   // Hesabı olmayan işlem yazılamasın.
   await db.execAsync('PRAGMA foreign_keys = ON');
   return { db, encrypted };
+}
+
+/**
+ * Bütün verileri siler: veritabanı dosyası (WAL dosyalarıyla) ve anahtarı. Geri alınamaz.
+ * Anahtar da gittiği için eski dosyanın bir kopyası kalsa bile açılamaz.
+ */
+export async function wipeDb(db: SQLite.SQLiteDatabase): Promise<void> {
+  await db.closeAsync();
+  await SQLite.deleteDatabaseAsync(DB_NAME);
+  await secureDelete(KEY_NAME);
 }
 
 async function migrate(db: SQLite.SQLiteDatabase) {
@@ -169,6 +179,19 @@ async function migrate(db: SQLite.SQLiteDatabase) {
       COMMIT;
     `);
     version = 7;
+  }
+  if (version === 7) {
+    // v8: uygulama ayarları (tutarları gizle vb.); şifreli veritabanında durur.
+    await db.execAsync(`
+      BEGIN;
+      CREATE TABLE settings (
+        key TEXT PRIMARY KEY NOT NULL,
+        value TEXT NOT NULL
+      );
+      PRAGMA user_version = 8;
+      COMMIT;
+    `);
+    version = 8;
   }
   await db.execAsync(`PRAGMA user_version = ${version}`);
 }

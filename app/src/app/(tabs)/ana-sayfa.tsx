@@ -11,17 +11,17 @@ import { nextDate } from '@/lib/recurring';
 import { summarize, type BudgetState } from '@/lib/budget';
 import { bestCardToday, cardCycle, daysBetween, relativeDays } from '@/lib/card';
 import { localDate, longDate, monthKey, monthName, monthTotals, netWorthKurus, newestFirst } from '@/lib/ledger';
-import { formatTL } from '@/lib/money';
+import { useMoney } from '@/hooks/use-money';
 import { useAppState } from '@/state/app-state';
 
 const BUDGET_COLOR: Record<BudgetState, string> = { rahat: Colors.accent, yaklasti: Colors.warning, asti: Colors.expense };
-const tl0 = (kurus: number) => formatTL(kurus / 100, kurus % 100 ? 2 : 0);
 const openBudget = () => router.push({ pathname: '/planla', params: { gorunum: 'butce', t: String(Date.now()) } });
 
 const whenText = (days: number) => (days === 0 ? 'Bugün' : days === 1 ? 'Yarın' : `${days} gün sonra`);
 
 export default function AnaSayfa() {
-  const { accounts, transactions, recurring, budgets, encrypted } = useAppState();
+  const { formatTL, tl } = useMoney();
+  const { accounts, transactions, recurring, budgets, encrypted, settings, setHideAmounts } = useAppState();
   const month = monthKey(localDate());
   const totals = monthTotals(transactions, month);
   const net = netWorthKurus(accounts, transactions);
@@ -47,7 +47,12 @@ export default function AnaSayfa() {
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content}>
-        <AppText variant="heading" accessibilityRole="header">Ana Sayfa</AppText>
+        <View style={styles.header}>
+          <AppText variant="heading" accessibilityRole="header">Ana Sayfa</AppText>
+          <Pressable accessibilityRole="button" accessibilityLabel="Ayarlar" onPress={() => router.push('/ayarlar')} style={styles.headerBtn}>
+            <LineIcon d={IconPaths.ayar} size={22} color={Colors.textSecondary} strokeWidth={1.6} />
+          </Pressable>
+        </View>
         {!encrypted && (
           <View style={styles.devNote}>
             <AppText style={styles.devNoteText}>Geliştirme modu: bu ortamda veriler şifrelenmiyor. Uygulamanın kendi derlemesinde şifreli.</AppText>
@@ -55,7 +60,18 @@ export default function AnaSayfa() {
         )}
 
         <View style={styles.card}>
-          <AppText variant="label">NET DURUM</AppText>
+          <View style={styles.netHead}>
+            <AppText variant="label">NET DURUM</AppText>
+            <Pressable
+              accessibilityRole="switch"
+              aria-checked={settings.hideAmounts}
+              accessibilityLabel="Tutarları gizle"
+              onPress={() => setHideAmounts(!settings.hideAmounts)}
+              hitSlop={10}
+              style={styles.eye}>
+              <LineIcon d={settings.hideAmounts ? IconPaths.gozKapali : IconPaths.goz} size={20} color={Colors.textSecondary} />
+            </Pressable>
+          </View>
           <AppText variant="amount" adjustsFontSizeToFit numberOfLines={1}>{formatTL(net / 100)}</AppText>
           <AppText style={styles.cardSub}>{accounts.length === 0 ? 'Henüz hesap eklenmedi' : `${accounts.length} hesap · kart borçları düşülmüş`}</AppText>
         </View>
@@ -82,13 +98,13 @@ export default function AnaSayfa() {
         {budget ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`${monthName(month)} bütçesi: ${tl0(budget.spentKurus)} / ${tl0(budget.limitKurus)}`}
+            accessibilityLabel={`${monthName(month)} bütçesi: ${tl(budget.spentKurus)} / ${tl(budget.limitKurus)}`}
             onPress={openBudget}
             style={({ pressed }) => [styles.budget, pressed && { opacity: 0.7 }]}>
             <View style={styles.budgetTop}>
               <AppText style={styles.payTitle}>{monthName(month)} bütçesi</AppText>
               <AppText style={styles.cardSub}>
-                <AppText style={styles.budgetSpent}>{tl0(budget.spentKurus)}</AppText> / {tl0(budget.limitKurus)}
+                <AppText style={styles.budgetSpent}>{tl(budget.spentKurus)}</AppText> / {tl(budget.limitKurus)}
               </AppText>
             </View>
             <View style={styles.budgetTrack}>
@@ -101,8 +117,8 @@ export default function AnaSayfa() {
             </View>
             <AppText style={styles.cardSub}>
               {budget.spentKurus <= budget.limitKurus
-                ? `${budget.daysLeft} gün kaldı · günde ${tl0(budget.perDayKurus ?? 0)} harcayabilirsin`
-                : `Plan ${tl0(budget.spentKurus - budget.limitKurus)} aşıldı · dengelemek için bütçeye bak`}
+                ? `${budget.daysLeft} gün kaldı · günde ${tl(budget.perDayKurus ?? 0)} harcayabilirsin`
+                : `Plan ${tl(budget.spentKurus - budget.limitKurus)} aşıldı · dengelemek için bütçeye bak`}
             </AppText>
           </Pressable>
         ) : (
@@ -215,6 +231,10 @@ export default function AnaSayfa() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.background },
   content: { padding: 20, gap: 16 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  headerBtn: { width: 44, height: 44, marginRight: -10, alignItems: 'center', justifyContent: 'center' },
+  netHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginVertical: -10 },
+  eye: { width: 44, height: 44, marginRight: -12, alignItems: 'center', justifyContent: 'center' },
   devNote: { padding: 12, borderRadius: 12, borderWidth: 1, borderColor: Colors.warning },
   devNoteText: { fontSize: 12, lineHeight: 17, color: Colors.warning },
   card: { padding: 20, borderRadius: Radius.card, backgroundColor: Colors.surface1, borderWidth: 1, borderColor: Colors.line, gap: 6 },

@@ -100,10 +100,9 @@ export function summarize(budgets: Budget[], txs: LedgerTx[], month: string, tod
 
 /**
  * Tek cümlelik içgörü. Sakin ve yapıcı dil (docs/01: suçlayıcı ton yok).
- * `label` kategori adını verir. Sırayla: aşan kategori, sınıra yaklaşan, her şey yolunda.
+ * `label` kategori adını verir; `fmt` tutarı (gizli modda "••• ₺"). Sırayla: aşan kategori, sınıra yaklaşan, her şey yolunda.
  */
-export function budgetInsight(s: BudgetSummary, label: (category: string) => string): string {
-  const fmt = (k: number) => formatKurus(k);
+export function budgetInsight(s: BudgetSummary, label: (category: string) => string, fmt: (kurus: number) => string = formatKurus): string {
   const over = s.rows.filter((r) => r.state === 'asti');
   const room = s.rows.filter((r) => r.state !== 'asti').reduce((t, r) => t + (r.limitKurus - r.spentKurus), 0);
   if (over.length > 0) {
@@ -141,7 +140,7 @@ export function percentAccusative(n: number): string {
   return `%${v}${ek}`;
 }
 
-/** money.ts'e bağımlı olmadan (testler saf kalsın): 1234500 → "12.345 ₺", kuruş varsa virgüllü. */
+/** 1234500 → "12.345 ₺", kuruş varsa virgüllü. */
 export function formatKurus(kurus: number): string {
   const sign = kurus < 0 ? '−' : '';
   const abs = Math.abs(kurus);

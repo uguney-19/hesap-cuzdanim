@@ -11,7 +11,7 @@ import { categoryById } from '@/constants/categories';
 import { Colors, Fonts, Radius } from '@/constants/theme';
 import { installmentLoad } from '@/lib/card';
 import { localDate, monthKey, monthLabel, monthName, shiftMonth } from '@/lib/ledger';
-import { formatTL } from '@/lib/money';
+import { useMoney } from '@/hooks/use-money';
 import {
   balanceInsight,
   biggestIncrease,
@@ -24,7 +24,6 @@ import {
 } from '@/lib/report';
 import { useAppState } from '@/state/app-state';
 
-const tl = (kurus: number) => formatTL(kurus / 100, kurus % 100 ? 2 : 0);
 const SHORT = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
 const CHART_H = 132;
 const WINDOW = 6;
@@ -43,6 +42,7 @@ export default function RaporlarScreen() {
  * ikon ve adla taşınır (15 kategoriye ayırt edilebilir 15 renk yok).
  */
 function Reports() {
+  const { tl, kurus } = useMoney();
   const { accounts, transactions } = useAppState();
   const today = localDate();
   const current = monthKey(today);
@@ -182,7 +182,7 @@ function Reports() {
             })}
           </View>
           {avg !== null && <AppText style={styles.note}>Kesikli çizgi: bitmiş ayların ortalaması.</AppText>}
-          <Insight text={trendInsight(point, avg, current)} />
+          <Insight text={trendInsight(point, avg, current, kurus)} />
         </View>
 
         {point.kurus === 0 && bal.gelirKurus === 0 ? null : (
@@ -226,7 +226,7 @@ function Reports() {
                       );
                     })}
                   </View>
-                  <Insight text={categoryInsight(shares, increase, label)} />
+                  <Insight text={categoryInsight(shares, increase, label, kurus)} />
                 </>
               )}
             </View>
@@ -249,7 +249,7 @@ function Reports() {
                   {tl(Math.abs(bal.netKurus))}
                 </AppText>
               </View>
-              <Insight text={balanceInsight(bal)} />
+              <Insight text={balanceInsight(bal, kurus)} />
             </View>
           </>
         )}
@@ -292,6 +292,7 @@ function Insight({ text }: { text: string }) {
 }
 
 function BalanceRow({ label, kurus, ratio, color }: { label: string; kurus: number; ratio: number; color: string }) {
+  const { tl } = useMoney();
   return (
     <View style={{ gap: 6 }} accessible accessibilityLabel={`${label} ${tl(kurus)}`}>
       <View style={styles.catTop}>

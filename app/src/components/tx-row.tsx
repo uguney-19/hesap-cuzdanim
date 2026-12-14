@@ -5,7 +5,7 @@ import { IconPaths, LineIcon } from '@/components/line-icon';
 import { AppText } from '@/components/ui';
 import { categoryById } from '@/constants/categories';
 import { Colors, Fonts } from '@/constants/theme';
-import { formatTL } from '@/lib/money';
+import { useMoney } from '@/hooks/use-money';
 import { signedFor } from '@/lib/ledger';
 import type { Account, Transaction } from '@/state/app-state';
 
@@ -14,6 +14,7 @@ import type { Account, Transaction } from '@/state/app-state';
  * `forAccountId` verilirse tutar o hesabın gözünden gösterilir (transfer o hesaba giriyorsa +).
  */
 export function TxRow({ tx, accounts, forAccountId, onPress }: { tx: Transaction; accounts: Account[]; forAccountId?: string; onPress?: () => void }) {
+  const { formatTL } = useMoney();
   const name = (id: string | null) => accounts.find((a) => a.id === id)?.name ?? 'Silinmiş hesap';
   const transfer = tx.kind === 'transfer';
   const c = transfer ? { label: 'Transfer', icon: IconPaths.transfer } : categoryById(tx.category);

@@ -14,7 +14,7 @@ import { cardEvents, daysBetween, relativeDays } from '@/lib/card';
 import { categoryById } from '@/constants/categories';
 import { dayText, upcomingInMonth } from '@/lib/recurring';
 import { dayLabel, localDate, monthKey, monthName } from '@/lib/ledger';
-import { formatTL } from '@/lib/money';
+import { useMoney } from '@/hooks/use-money';
 import { useAppState } from '@/state/app-state';
 
 type PlanView = 'odemeler' | 'taksitler' | 'butce';
@@ -37,6 +37,7 @@ type Item = {
 
 /** Planla (docs/03): ödeme takvimi, taksit takvimi ve bütçe. `?gorunum=butce` ile doğrudan bütçe açılır. */
 export default function Planla() {
+  const { formatTL } = useMoney();
   const { accounts, transactions, recurring } = useAppState();
   const today = localDate();
   const [month, setMonth] = useState(monthKey(today));

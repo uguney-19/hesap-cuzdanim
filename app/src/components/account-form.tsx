@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { AppText, Button } from '@/components/ui';
 import { Colors, Fonts, Radius } from '@/constants/theme';
-import { formatTL, parseTL } from '@/lib/money';
+import { formatPlain, parseTL } from '@/lib/money';
 import { useAppState, type Account, type AccountType } from '@/state/app-state';
 
 const TYPES: { id: AccountType; label: string; name: string; amountLabel: string }[] = [
@@ -27,7 +27,7 @@ function parseDay(v: string): number | null | undefined {
 }
 
 /** Düzenlemede tutar alanının ilk metni: 186350,5 → "186.350,50". */
-const amountText = (kurus: number) => formatTL(kurus / 100).replace(' ₺', '');
+const amountText = (kurus: number) => formatPlain(kurus / 100);
 
 /**
  * `onboarding`: kurulumun 2. adımı. `add`: sonradan hesap ekleme (geri tuşlu).

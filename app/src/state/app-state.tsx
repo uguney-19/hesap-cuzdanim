@@ -8,8 +8,9 @@ import { authenticateBiometric, biometricAvailable } from '@/storage/biometric';
 import { listBudgets, replaceBudgets, type Budget } from '@/storage/budgets';
 import { catchUpRecurring, deleteRecurring, insertRecurring, listRecurring, updateRecurring, type RecurringRule } from '@/storage/recurring';
 import { localDate } from '@/lib/ledger';
-import { openDb } from '@/storage/db';
-import { getBiometricPref, hasPin, resetFailures, savePin, verifyPin, type VerifyResult } from '@/storage/pin';
+import { openDb, wipeDb } from '@/storage/db';
+import { clearPin, getBiometricPref, hasPin, resetFailures, savePin, setBiometricPref, verifyPin, type VerifyResult } from '@/storage/pin';
+import { DEFAULT_SETTINGS, loadSettings, saveSetting, type Settings } from '@/storage/settings';
 
 export type { Account, AccountType } from '@/storage/accounts';
 export type { Transaction } from '@/storage/transactions';
@@ -44,6 +45,17 @@ type Ctx = {
   deleteTransaction: (id: string) => Promise<void>;
   /** Bütçenin tamamını değiştirir; listede olmayan kategorinin bütçesi kalkar. */
   saveBudgets: (b: Budget[]) => Promise<void>;
+  settings: Settings;
+  setHideAmounts: (v: boolean) => Promise<void>;
+  /** Cihazda parmak izi / yüz tanıma kurulu mu. */
+  biometricSupported: boolean;
+  /** Açarken önce biyometrik doğrulama ister; başarısızsa false döner, ayar değişmez. */
+  setBiometricEnabled: (v: boolean) => Promise<boolean>;
+  /** Mevcut PIN'i doğrular; yanlış deneme sayacı ve bekleme süresi kilit ekranıyla ortak. */
+  checkPin: (pin: string) => Promise<VerifyResult>;
+  changePin: (pin: string) => Promise<void>;
+  /** Bütün verileri, anahtarı ve PIN'i siler; uygulama ilk açılış hâline döner. Geri alınamaz. */
+  wipeAll: () => Promise<void>;
 };
 
 const AppStateContext = createContext<Ctx | null>(null);
@@ -58,6 +70,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [recurring, setRecurring] = useState<RecurringRule[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [biometricSupported, setBiometricSupported] = useState(false);
   const backgroundAt = useRef<number | null>(null);
 
   useEffect(() => {
@@ -66,8 +80,10 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         const opened = await openDb();
         setDb(opened.db);
         setEncrypted(opened.encrypted);
+        const supported = await biometricAvailable();
+        setBiometricSupported(supported);
         if (await hasPin()) {
-          setBiometric((await getBiometricPref()) && (await biometricAvailable()));
+          setBiometric((await getBiometricPref()) && supported);
           setStatus('locked');
         } else {
           setStatus('new');
@@ -106,6 +122,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setTransactions(await listTransactions(db));
     setRecurring(await listRecurring(db));
     setBudgets(await listBudgets(db));
+    setSettings(await loadSettings(db));
   }, [db]);
 
   const value: Ctx = {
@@ -201,6 +218,39 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       const clean = b.filter((x) => x.limitKurus > 0);
       await replaceBudgets(db, clean);
       setBudgets(clean);
+    },
+    settings,
+    setHideAmounts: async (v) => {
+      if (!db) return;
+      await saveSetting(db, 'hideAmounts', v);
+      setSettings((prev) => ({ ...prev, hideAmounts: v }));
+    },
+    biometricSupported,
+    setBiometricEnabled: async (v) => {
+      if (v && !(biometricSupported && (await authenticateBiometric()))) return false;
+      await setBiometricPref(v);
+      setBiometric(v);
+      return true;
+    },
+    checkPin: (pin) => verifyPin(pin),
+    changePin: async (pin) => {
+      await savePin(pin, biometric);
+    },
+    wipeAll: async () => {
+      if (db) await wipeDb(db);
+      await clearPin();
+      setDb(null);
+      setAccounts([]);
+      setTransactions([]);
+      setRecurring([]);
+      setBudgets([]);
+      setSettings(DEFAULT_SETTINGS);
+      setBiometric(false);
+      // Yeni, boş ve yeni anahtarla şifreli veritabanı.
+      const opened = await openDb();
+      setDb(opened.db);
+      setEncrypted(opened.encrypted);
+      setStatus('new');
     },
   };
 
