@@ -31,10 +31,16 @@ Hedef platformlar: **Android → iOS → Web** (tek kod tabanı).
 Figma: [Akçe – Uygulama Ekranları](https://www.figma.com/design/IvefigYw82cllCUbBcy2Zz)
 
 - **Ekranlar** sayfası: 01 Ana Sayfa · 02 Hızlı İşlem Ekle · 03 Kredi Kartı Detayı · 04-06 Tanıtım
-- Bekleyen ekranlar: 07 Kilit · 08 İlk Hesap · 09 İşlemler · 10 Hesaplar · 11 Taksitler · 12 Ödeme Takvimi · 13 Bütçe · 14 Raporlar · 15 Ayarlar
+- 07–15 numaralı ekranlar Figma aylık sınırı dolduğu için tıklanabilir HTML ön izleme olarak hazırlandı (aşağıda).
 - **Bileşenler** sayfası: 47 çizgi ikon, işlem satırı, kategori çipi, tuş, buton, bölüm başlığı, alt menü (4 sekme durumu), durum çubuğu, anahtar, sayfa başlığı, ayar satırı, bütçe satırı, form alanı, seçenek kartı, segment seçici
 - Renkler ve ölçüler Figma değişkeni olarak tanımlı (Akçe Renkler, Akçe Ölçüler); yazı stilleri Manrope.
 - Not: Ücretsiz Figma planı tek renk modu destekliyor. Şimdilik sadece koyu tema var, açık tema kodlama aşamasında eklenecek.
+
+Tıklanabilir ön izleme: [Akçe – Uygulama ekranları](https://claude.ai/artifact/7gefhdirnYNuLgeM8pFown)
+
+- 01 Ana Sayfa · 07 Kilit Kurulumu · 08 İlk Hesap Ekleme · 09 İşlemler · 10 Hesaplar · 11 Taksitler · 12 Ödeme Takvimi · 13 Bütçe · 14 Raporlar · 15 Ayarlar
+- Alt menü, Planla sekmeleri ve geri tuşları ekranlar arasında gezdirir. PIN tuşları, filtre çipleri, taksit ve rapor grafikleri, takvim günleri ve ayar anahtarları çalışır.
+- Aynı renkler, Manrope yazı tipi ve örnek veriler (net değer 284.650,40 ₺, Aralık bütçesi 18.240 / 25.000 ₺, 6 ay taksit 53.500 ₺) kullanıldı.
 
 ## Yol haritası
 
