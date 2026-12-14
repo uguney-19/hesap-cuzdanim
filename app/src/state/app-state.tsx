@@ -2,8 +2,8 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState as RNAppState } from 'react-native';
 
-import { insertAccount, listAccounts, type Account } from '@/storage/accounts';
-import { insertTransaction, listTransactions, type Transaction } from '@/storage/transactions';
+import { deleteAccount, insertAccount, listAccounts, updateAccount, type Account } from '@/storage/accounts';
+import { deleteTransaction, insertTransaction, listTransactions, updateTransaction, type Transaction } from '@/storage/transactions';
 import { authenticateBiometric, biometricAvailable } from '@/storage/biometric';
 import { openDb } from '@/storage/db';
 import { getBiometricPref, hasPin, resetFailures, savePin, verifyPin, type VerifyResult } from '@/storage/pin';
@@ -27,7 +27,11 @@ type Ctx = {
   unlockWithPin: (pin: string) => Promise<VerifyResult>;
   unlockWithBiometric: () => Promise<boolean>;
   addAccount: (a: Omit<Account, 'id'>) => Promise<void>;
+  updateAccount: (a: Pick<Account, 'id' | 'name' | 'openingKurus'>) => Promise<void>;
+  deleteAccount: (id: string) => Promise<void>;
   addTransaction: (t: Omit<Transaction, 'id' | 'createdAt'>) => Promise<void>;
+  updateTransaction: (t: Transaction) => Promise<void>;
+  deleteTransaction: (id: string) => Promise<void>;
 };
 
 const AppStateContext = createContext<Ctx | null>(null);
@@ -118,10 +122,31 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       const saved = await insertAccount(db, a);
       setAccounts((prev) => [...prev, saved]);
     },
+    updateAccount: async (a) => {
+      if (!db) return;
+      await updateAccount(db, a);
+      setAccounts((prev) => prev.map((x) => (x.id === a.id ? { ...x, ...a } : x)));
+    },
+    deleteAccount: async (id) => {
+      if (!db) return;
+      await deleteAccount(db, id);
+      setTransactions((prev) => prev.filter((t) => t.accountId !== id && t.toAccountId !== id));
+      setAccounts((prev) => prev.filter((a) => a.id !== id));
+    },
     addTransaction: async (tx) => {
       if (!db) return;
       const saved = await insertTransaction(db, tx);
       setTransactions((prev) => [saved, ...prev]);
+    },
+    updateTransaction: async (tx) => {
+      if (!db) return;
+      await updateTransaction(db, tx);
+      setTransactions((prev) => prev.map((t) => (t.id === tx.id ? tx : t)));
+    },
+    deleteTransaction: async (id) => {
+      if (!db) return;
+      await deleteTransaction(db, id);
+      setTransactions((prev) => prev.filter((t) => t.id !== id));
     },
   };
 

@@ -15,7 +15,6 @@ export default function AnaSayfa() {
   const totals = monthTotals(transactions, month);
   const net = netWorthKurus(accounts, transactions);
   const recent = newestFirst(transactions).slice(0, 5);
-  const accountName = (id: string) => accounts.find((a) => a.id === id)?.name;
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
@@ -67,7 +66,7 @@ export default function AnaSayfa() {
             </View>
             <View style={styles.list}>
               {recent.map((t) => (
-                <TxRow key={t.id} tx={t} accountName={accountName(t.accountId)} />
+                <TxRow key={t.id} tx={t} accounts={accounts} onPress={() => router.push({ pathname: '/islem/[id]', params: { id: t.id } })} />
               ))}
             </View>
           </View>

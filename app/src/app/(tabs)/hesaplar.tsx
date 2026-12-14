@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AccountBalance } from '@/components/account-balance';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { AppText, Button } from '@/components/ui';
 import { Colors, Fonts, Radius } from '@/constants/theme';
@@ -39,7 +40,12 @@ export default function Hesaplar() {
                 {items.map((a) => {
                   const bal = b[a.id];
                   return (
-                    <View key={a.id} style={styles.row}>
+                    <Pressable
+                      key={a.id}
+                      accessibilityRole="button"
+                      accessibilityHint="Hesap ayrıntısını açar"
+                      onPress={() => router.push({ pathname: '/hesap/[id]', params: { id: a.id } })}
+                      style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}>
                       <View style={styles.icon}>
                         <LineIcon d={IconPaths[a.type]} color={Colors.accent} />
                       </View>
@@ -49,14 +55,9 @@ export default function Hesaplar() {
                           <AppText style={styles.sub}>Kullanılabilir {formatTL((bal.availableKurus ?? 0) / 100)} · limit {formatTL(a.openingKurus / 100, 0)}</AppText>
                         )}
                       </View>
-                      <View style={{ alignItems: 'flex-end' }}>
-                        <AppText style={[styles.amount, a.type === 'kart' && bal.kurus > 0 && { color: Colors.expense }, a.type === 'kart' && bal.kurus < 0 && { color: Colors.income }]}>
-                          {a.type === 'kart' ? (bal.kurus > 0 ? '−' : bal.kurus < 0 ? '+' : '') : ''}
-                          {formatTL((a.type === 'kart' ? Math.abs(bal.kurus) : bal.kurus) / 100)}
-                        </AppText>
-                        {a.type === 'kart' && <AppText style={styles.sub}>{bal.kurus < 0 ? 'fazla ödeme' : 'borç'}</AppText>}
-                      </View>
-                    </View>
+                      <AccountBalance account={a} balance={bal} />
+                      <LineIcon d={IconPaths.sag} size={16} color={Colors.textSecondary} />
+                    </Pressable>
                   );
                 })}
               </View>
@@ -81,5 +82,4 @@ const styles = StyleSheet.create({
   icon: { width: 38, height: 38, borderRadius: 12, backgroundColor: Colors.surface2, alignItems: 'center', justifyContent: 'center' },
   name: { fontFamily: Fonts.semibold, fontSize: 15 },
   sub: { fontSize: 12, lineHeight: 16, color: Colors.textSecondary },
-  amount: { fontFamily: Fonts.bold, fontSize: 15, fontVariant: ['tabular-nums'] },
 });

@@ -25,3 +25,15 @@ export async function insertAccount(db: SQLiteDatabase, a: Omit<Account, 'id'>):
   await db.runAsync('INSERT INTO accounts (id, type, name, amount_kurus) VALUES (?, ?, ?, ?)', id, a.type, a.name, a.openingKurus);
   return { ...a, id };
 }
+
+export async function updateAccount(db: SQLiteDatabase, a: Pick<Account, 'id' | 'name' | 'openingKurus'>): Promise<void> {
+  await db.runAsync('UPDATE accounts SET name = ?, amount_kurus = ? WHERE id = ?', a.name, a.openingKurus, a.id);
+}
+
+/** Hesabı ve ona dokunan bütün işlemleri (transferlerin iki ucu dahil) tek işlemde siler. */
+export async function deleteAccount(db: SQLiteDatabase, id: string): Promise<void> {
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('DELETE FROM transactions WHERE account_id = ? OR to_account_id = ?', id, id);
+    await db.runAsync('DELETE FROM accounts WHERE id = ?', id);
+  });
+}

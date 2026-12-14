@@ -27,7 +27,10 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 | Planla | `src/app/(tabs)/planla.tsx` | Şimdilik boş hâl ("Yaklaşan ödeme yok"); ödeme takvimi sonraki dilimde |
 | Hesaplar | `src/app/(tabs)/hesaplar.tsx` | Türe göre gruplu bakiyeler; kartta borç, kullanılabilir limit |
 | Hızlı işlem ekle | `src/app/islem-ekle.tsx` | **Tutar → kategori → Kaydet, 3 dokunuş.** Gider/gelir, son kullanılan 6 kategori + "Tüm kategoriler", hesap önerisi |
+| İşlem düzenle / sil | `src/app/islem/[id].tsx` | Listedeki işleme dokununca açılır; aynı form (`src/components/tx-form.tsx`), sağ üstte sil (onaylı) |
 | Hesap ekle | `src/app/hesap-ekle.tsx` | İlk hesap formunun aynısı (`src/components/account-form.tsx`) |
+| Hesap detayı | `src/app/hesap/[id].tsx` | Bakiye (kartta borç, limit çubuğu), hareketler, "Borç öde", "Harcama/İşlem ekle", hesabı sil (onaylı) |
+| Hesap düzenle | `src/app/hesap-duzenle/[id].tsx` | Ad ve açılış bakiyesi/limit; tür değişmez |
 
 ### Hızlı girişin kuralları
 
@@ -35,6 +38,9 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 - Kategoriler: önce bu türde son kullanılanlar, kalan yer varsayılan sırayla dolar (`src/constants/categories.ts`, 15 gider + 5 gelir).
 - Hesap: bu türde (gider/gelir) en son kullanılan hesap seçili gelir. Hiç gelir yoksa gelir için kart olmayan ilk hesap önerilir (maaş karta yatmaz). Tek hesap varsa seçim satırı hiç görünmez.
 - Kartta gider borcu artırır, gelir (ödeme/iade) düşürür. Borç eksiye inerse "fazla ödeme" olarak yeşil gösterilir.
+- Tarih ve not isteğe bağlı: tutarın altındaki "Bugün" ve "Not ekle" düğmeleri. Tarih ileriye seçilemez.
+- **Transfer** (Gider · Gelir · Transfer): Nereden → Nereye. Kart borcu ödeme, ATM'den çekme, hesaplar arası para. Gelir ya da gider sayılmaz, net durumu değiştirmez. Öneri: son transferdeki çift; yoksa banka/nakitten karta.
+- Silme iki adımlı (önce sor). Hesap silinince ona dokunan bütün işlemler de silinir; kaç işlem gideceği önceden yazılır.
 - Hesap ve hesaplama mantığı saf fonksiyonlar olarak `src/lib/ledger.ts` içinde; testleri `npm test`.
 
 - Renkler, yazı tipi ve ölçüler `src/constants/theme.ts` içinde, `docs/04-tasarim-dili.md` ile aynı.
@@ -44,7 +50,7 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 
 | Ne | Nerede | Nasıl |
 |---|---|---|
-| Hesaplar ve işlemler | `akce.db` (SQLite) | **SQLCipher** ile şifreli. Tutarlar kuruş cinsinden tam sayı. Şema sürümü `PRAGMA user_version` ile (şu an 2). |
+| Hesaplar ve işlemler | `akce.db` (SQLite) | **SQLCipher** ile şifreli. Tutarlar kuruş cinsinden tam sayı. Şema sürümü `PRAGMA user_version` ile (şu an 3: transfer için `to_account_id`). Geçişler tek işlemde yapılır, yarım kalmaz. Yabancı anahtarlar açık. |
 | Veritabanı anahtarı | Güvenli kasa (Android Keystore) | İlk açılışta rastgele 256 bit; yalnızca bu cihazda, cihaz kilidi açıkken okunur. |
 | PIN | Güvenli kasa | Düz metin değil, tuzlanmış SHA-256 özeti. |
 | Yanlış PIN | Güvenli kasa | 5 yanlıştan sonra 30 sn bekleme, her yeni yanlışta iki katı (en çok 15 dk). Uygulamayı kapatıp açmak sayacı sıfırlamaz. |
@@ -68,7 +74,7 @@ npx expo start --dev-client
 
 ## Henüz olmayanlar
 
-- İşlemi düzenleme/silme, not ve tarih seçme; hesap detayı ve hesaplar arası transfer.
-- Ödeme takvimi, bütçeler, kredi kartı ekstre/son ödeme günü.
+- Taksitli harcama, tekrarlayan işlemler, arama/filtre, kullanıcı kategorileri.
+- Ödeme takvimi, bütçeler, kredi kartı hesap kesim / son ödeme günü ve dönem borcu.
 - PIN değiştirme ve "PIN'imi unuttum" (verileri silip baştan başlama) ayarlar ekranıyla gelecek.
 - Şifreli yedek dosyası dışa/içe aktarma.

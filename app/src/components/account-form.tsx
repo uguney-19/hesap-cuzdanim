@@ -6,8 +6,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { AppText, Button } from '@/components/ui';
 import { Colors, Fonts, Radius } from '@/constants/theme';
-import { parseTL } from '@/lib/money';
-import { useAppState, type AccountType } from '@/state/app-state';
+import { formatTL, parseTL } from '@/lib/money';
+import { useAppState, type Account, type AccountType } from '@/state/app-state';
 
 const TYPES: { id: AccountType; label: string; name: string; amountLabel: string }[] = [
   { id: 'banka', label: 'Banka hesabı', name: 'Vadesiz', amountLabel: 'GÜNCEL BAKİYE' },
@@ -19,13 +19,20 @@ const TYPES: { id: AccountType; label: string; name: string; amountLabel: string
 /** Web'de tarayıcının kendi odak halkası yerine altın kenarlık görünsün (RN tipleri 'none' değerini tanımıyor). */
 const noWebOutline = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null;
 
-/** `onboarding`: kurulumun 2. adımı. `add`: sonradan hesap ekleme (geri tuşlu). */
-export function AccountForm({ mode }: { mode: 'onboarding' | 'add' }) {
-  const { addAccount } = useAppState();
-  const [type, setType] = useState<AccountType>('banka');
-  const [name, setName] = useState('Vadesiz');
-  const [nameTouched, setNameTouched] = useState(false);
-  const [amount, setAmount] = useState('');
+/** Düzenlemede tutar alanının ilk metni: 186350,5 → "186.350,50". */
+const amountText = (kurus: number) => formatTL(kurus / 100).replace(' ₺', '');
+
+/**
+ * `onboarding`: kurulumun 2. adımı. `add`: sonradan hesap ekleme (geri tuşlu).
+ * `edit`: ad ve açılış tutarı/limit değişir; tür değişmez (kartın borç mantığı başka).
+ */
+export function AccountForm({ mode, account }: { mode: 'onboarding' | 'add' | 'edit'; account?: Account }) {
+  const { addAccount, updateAccount } = useAppState();
+  const editing = mode === 'edit' && account ? account : null;
+  const [type, setType] = useState<AccountType>(editing?.type ?? 'banka');
+  const [name, setName] = useState(editing?.name ?? 'Vadesiz');
+  const [nameTouched, setNameTouched] = useState(!!editing);
+  const [amount, setAmount] = useState(editing ? amountText(editing.openingKurus) : '');
   const [saving, setSaving] = useState(false);
   const [focus, setFocus] = useState<'ad' | 'tutar' | null>(null);
   const current = TYPES.find((t) => t.id === type)!;
@@ -59,23 +66,32 @@ export function AccountForm({ mode }: { mode: 'onboarding' | 'add' }) {
           </View>
 
           <AppText variant="heading" accessibilityRole="header" style={{ marginTop: 14 }}>
-            {onboarding ? 'İlk hesabını ekle' : 'Hesap ekle'}
+            {onboarding ? 'İlk hesabını ekle' : editing ? 'Hesabı düzenle' : 'Hesap ekle'}
           </AppText>
           {onboarding && <AppText variant="secondary" style={{ marginTop: 6 }}>Bir tane yeter. Diğerlerini istediğin zaman eklersin.</AppText>}
 
-          <View style={styles.grid}>
-            {TYPES.map((t) => {
-              const sel = t.id === type;
-              return (
-                <Pressable key={t.id} accessibilityRole="radio" aria-checked={sel} onPress={() => pick(t)} style={[styles.type, sel && styles.typeSel]}>
-                  <View style={styles.typeIcon}>
-                    <LineIcon d={IconPaths[t.id]} color={Colors.accent} />
-                  </View>
-                  <AppText style={styles.typeLabel}>{t.label}</AppText>
-                </Pressable>
-              );
-            })}
-          </View>
+          {editing ? (
+            <View style={[styles.type, styles.typeFixed]}>
+              <View style={styles.typeIcon}>
+                <LineIcon d={IconPaths[type]} color={Colors.accent} />
+              </View>
+              <AppText style={styles.typeLabel}>{current.label}</AppText>
+            </View>
+          ) : (
+            <View style={styles.grid}>
+              {TYPES.map((t) => {
+                const sel = t.id === type;
+                return (
+                  <Pressable key={t.id} accessibilityRole="radio" aria-checked={sel} onPress={() => pick(t)} style={[styles.type, sel && styles.typeSel]}>
+                    <View style={styles.typeIcon}>
+                      <LineIcon d={IconPaths[t.id]} color={Colors.accent} />
+                    </View>
+                    <AppText style={styles.typeLabel}>{t.label}</AppText>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
 
           <View style={styles.field}>
             <AppText variant="label" nativeID="adLabel">HESAP ADI</AppText>
@@ -93,7 +109,7 @@ export function AccountForm({ mode }: { mode: 'onboarding' | 'add' }) {
             />
           </View>
           <View style={styles.field}>
-            <AppText variant="label" nativeID="tutarLabel">{current.amountLabel}</AppText>
+            <AppText variant="label" nativeID="tutarLabel">{editing && type !== 'kart' ? 'AÇILIŞ BAKİYESİ' : current.amountLabel}</AppText>
             <View style={[styles.input, styles.amountBox, focus === 'tutar' && styles.focused]}>
               <TextInput
                 accessibilityLabelledBy="tutarLabel"
@@ -110,21 +126,28 @@ export function AccountForm({ mode }: { mode: 'onboarding' | 'add' }) {
               <AppText style={styles.currency}>₺</AppText>
             </View>
             {amount !== '' && value === null && <AppText style={styles.error}>Tutarı 12.450,75 biçiminde gir.</AppText>}
+            {editing && type !== 'kart' && (
+              <AppText style={styles.hint}>Hesabı eklediğin günkü bakiye. Sonraki işlemler bunun üstüne eklenir.</AppText>
+            )}
           </View>
 
-          <View style={styles.note}>
-            <LineIcon d={IconPaths.bilgi} color={Colors.info} />
-            <AppText style={styles.noteText}>Banka şifren ya da SMS iznin istenmez. Tutarları sen girersin.</AppText>
-          </View>
+          {!editing && (
+            <View style={styles.note}>
+              <LineIcon d={IconPaths.bilgi} color={Colors.info} />
+              <AppText style={styles.noteText}>Banka şifren ya da SMS iznin istenmez. Tutarları sen girersin.</AppText>
+            </View>
+          )}
         </ScrollView>
 
         <View style={styles.footer}>
           <Button
-            title={onboarding ? 'Hesabı ekle ve başla' : 'Hesabı ekle'}
+            title={onboarding ? 'Hesabı ekle ve başla' : editing ? 'Kaydet' : 'Hesabı ekle'}
             disabled={!valid || saving}
             onPress={async () => {
               setSaving(true);
-              await addAccount({ type, name: name.trim(), openingKurus: Math.round((value ?? 0) * 100) });
+              const openingKurus = Math.round((value ?? 0) * 100);
+              if (editing) await updateAccount({ id: editing.id, name: name.trim(), openingKurus });
+              else await addAccount({ type, name: name.trim(), openingKurus });
               done();
             }}
           />
@@ -145,6 +168,8 @@ const styles = StyleSheet.create({
   step: { marginLeft: 'auto', fontFamily: Fonts.semibold, fontSize: 13, color: Colors.textSecondary },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 20 },
   type: { width: '48.5%', height: 84, padding: 12, borderRadius: 16, backgroundColor: Colors.surface1, borderWidth: 1.5, borderColor: Colors.line, justifyContent: 'space-between' },
+  typeFixed: { width: '100%', marginTop: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 12, height: 60 },
+  hint: { fontSize: 12, lineHeight: 17, color: Colors.textSecondary },
   typeSel: { backgroundColor: Colors.surface2, borderColor: Colors.accent },
   typeIcon: { width: 30, height: 30, borderRadius: 9, backgroundColor: Colors.surface2, alignItems: 'center', justifyContent: 'center' },
   typeLabel: { fontFamily: Fonts.semibold, fontSize: 14 },

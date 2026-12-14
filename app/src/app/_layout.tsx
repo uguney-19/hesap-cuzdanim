@@ -57,7 +57,10 @@ function Gate({ fontsReady }: { fontsReady: boolean }) {
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: Colors.background }, animation: 'fade' }}>
       <Stack.Screen name="islem-ekle" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="islem/[id]" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
       <Stack.Screen name="hesap-ekle" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="hesap/[id]" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="hesap-duzenle/[id]" options={{ animation: 'slide_from_right' }} />
     </Stack>
   );
 }

@@ -6,7 +6,7 @@ import { secureGet, secureSet } from './secure';
 
 const DB_NAME = 'akce.db';
 const KEY_NAME = 'akce.dbKey';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 export type OpenedDb = { db: SQLite.SQLiteDatabase; encrypted: boolean };
 
@@ -47,6 +47,8 @@ export async function openDb(): Promise<OpenedDb> {
   }
 
   await migrate(db);
+  // Hesabı olmayan işlem yazılamasın.
+  await db.execAsync('PRAGMA foreign_keys = ON');
   return { db, encrypted };
 }
 
@@ -83,6 +85,35 @@ async function migrate(db: SQLite.SQLiteDatabase) {
       CREATE INDEX IF NOT EXISTS transactions_date ON transactions (date);
     `);
     version = 2;
+  }
+  if (version === 2) {
+    // v3: transfer. SQLite CHECK kısıtını değiştiremediği için tablo yeniden kurulur; tek işlemde, yarım kalmaz.
+    await db.execAsync(`
+      BEGIN;
+      CREATE TABLE transactions_v3 (
+        id TEXT PRIMARY KEY NOT NULL,
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        to_account_id TEXT REFERENCES accounts(id),
+        kind TEXT NOT NULL CHECK (kind IN ('gider', 'gelir', 'transfer')),
+        amount_kurus INTEGER NOT NULL CHECK (amount_kurus > 0),
+        category TEXT NOT NULL,
+        note TEXT,
+        date TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        CHECK ((kind = 'transfer') = (to_account_id IS NOT NULL)),
+        CHECK (to_account_id IS NULL OR to_account_id <> account_id)
+      );
+      INSERT INTO transactions_v3 (id, account_id, kind, amount_kurus, category, note, date, created_at)
+        SELECT id, account_id, kind, amount_kurus, category, note, date, created_at FROM transactions;
+      DROP TABLE transactions;
+      ALTER TABLE transactions_v3 RENAME TO transactions;
+      CREATE INDEX transactions_date ON transactions (date);
+      CREATE INDEX transactions_account ON transactions (account_id);
+      CREATE INDEX transactions_to_account ON transactions (to_account_id);
+      PRAGMA user_version = 3;
+      COMMIT;
+    `);
+    version = 3;
   }
   await db.execAsync(`PRAGMA user_version = ${version}`);
 }

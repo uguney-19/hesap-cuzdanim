@@ -4,10 +4,25 @@
  */
 
 export type AccountType = 'banka' | 'kart' | 'nakit' | 'altin';
-export type TxKind = 'gider' | 'gelir';
+/** Kategorili işlem türleri. */
+export type EntryKind = 'gider' | 'gelir';
+/** Transfer: `accountId` → `toAccountId` (kart borcu ödeme, ATM'den çekme, hesaplar arası). */
+export type TxKind = EntryKind | 'transfer';
+
+export const TRANSFER_CATEGORY = 'transfer';
 
 export type LedgerAccount = { id: string; type: AccountType; openingKurus: number };
-export type LedgerTx = { id: string; accountId: string; kind: TxKind; amountKurus: number; category: string; date: string; createdAt: string };
+export type LedgerTx = {
+  id: string;
+  accountId: string;
+  /** Yalnızca transferde dolu: paranın gittiği hesap. */
+  toAccountId: string | null;
+  kind: TxKind;
+  amountKurus: number;
+  category: string;
+  date: string;
+  createdAt: string;
+};
 
 export type Balance = {
   /** Banka/nakit/altın: güncel bakiye. Kart: güncel borç (artı = borç). */
@@ -16,11 +31,33 @@ export type Balance = {
   availableKurus?: number;
 };
 
-const signed = (t: LedgerTx) => (t.kind === 'gelir' ? t.amountKurus : -t.amountKurus);
+/**
+ * İşlemin bir hesaba etkisi: + giren, − çıkan para. İşlem o hesabı ilgilendirmiyorsa 0.
+ * Kart için de aynı yön: harcama −, karta yapılan ödeme +.
+ */
+export function signedFor(t: LedgerTx, accountId: string): number {
+  if (t.kind === 'transfer') {
+    if (t.toAccountId === accountId && t.accountId !== accountId) return t.amountKurus;
+    if (t.accountId === accountId && t.toAccountId !== accountId) return -t.amountKurus;
+    return 0;
+  }
+  if (t.accountId !== accountId) return 0;
+  return t.kind === 'gelir' ? t.amountKurus : -t.amountKurus;
+}
+
+export const touchesAccount = (t: LedgerTx, accountId: string) => t.accountId === accountId || t.toAccountId === accountId;
 
 export function balances(accounts: LedgerAccount[], txs: LedgerTx[]): Record<string, Balance> {
   const flow: Record<string, number> = {};
-  for (const t of txs) flow[t.accountId] = (flow[t.accountId] ?? 0) + signed(t);
+  const add = (id: string, v: number) => (flow[id] = (flow[id] ?? 0) + v);
+  for (const t of txs) {
+    if (t.kind === 'transfer') {
+      add(t.accountId, -t.amountKurus);
+      if (t.toAccountId) add(t.toAccountId, t.amountKurus);
+    } else {
+      add(t.accountId, t.kind === 'gelir' ? t.amountKurus : -t.amountKurus);
+    }
+  }
   const out: Record<string, Balance> = {};
   for (const a of accounts) {
     const f = flow[a.id] ?? 0;
@@ -48,7 +85,8 @@ export function monthTotals(txs: LedgerTx[], month: string) {
   let gelir = 0;
   let gider = 0;
   for (const t of txs) {
-    if (monthKey(t.date) !== month) continue;
+    // Transfer para el değiştirir ama gelir ya da gider değildir.
+    if (monthKey(t.date) !== month || t.kind === 'transfer') continue;
     if (t.kind === 'gelir') gelir += t.amountKurus;
     else gider += t.amountKurus;
   }
@@ -56,7 +94,7 @@ export function monthTotals(txs: LedgerTx[], month: string) {
 }
 
 /** En son kullanılan kategoriler (tekrarsız), en yenisi önce; eksik kalırsa varsayılanlarla tamamlanır. */
-export function recentCategories(txs: LedgerTx[], kind: TxKind, defaults: string[], limit = 6): string[] {
+export function recentCategories(txs: LedgerTx[], kind: EntryKind, defaults: string[], limit = 6): string[] {
   const out: string[] = [];
   for (const t of newestFirst(txs)) {
     if (t.kind === kind && !out.includes(t.category)) out.push(t.category);
@@ -69,16 +107,29 @@ export function recentCategories(txs: LedgerTx[], kind: TxKind, defaults: string
   return out;
 }
 
-/** Son işlemde kullanılan hesap; hiç işlem yoksa ilk hesap. */
 /**
  * Hızlı girişte önerilecek hesap: bu türde (gider/gelir) en son kullanılan hesap.
  * Hiç yoksa: gelir için kart olmayan ilk hesap (maaş karta yatmaz), gider için ilk hesap.
  */
-export function lastUsedAccountId(txs: LedgerTx[], accounts: { id: string; type: AccountType }[], kind?: TxKind): string | null {
-  const last = newestFirst(txs).find((t) => (!kind || t.kind === kind) && accounts.some((a) => a.id === t.accountId));
+export function lastUsedAccountId(txs: LedgerTx[], accounts: { id: string; type: AccountType }[], kind?: EntryKind): string | null {
+  const last = newestFirst(txs).find((t) => t.kind !== 'transfer' && (!kind || t.kind === kind) && accounts.some((a) => a.id === t.accountId));
   if (last) return last.accountId;
   const fallback = kind === 'gelir' ? accounts.find((a) => a.type !== 'kart') : undefined;
   return fallback?.id ?? accounts[0]?.id ?? null;
+}
+
+/**
+ * Transfer için önerilen hesaplar: son transferdeki çift; yoksa kart olmayan ilk hesaptan
+ * ilk karta (en sık transfer kart borcu ödemesi), kart yoksa sıradaki hesaba.
+ */
+export function transferDefaults(txs: LedgerTx[], accounts: { id: string; type: AccountType }[]): { from: string | null; to: string | null } {
+  const exists = (id: string | null) => !!id && accounts.some((a) => a.id === id);
+  const last = newestFirst(txs).find((t) => t.kind === 'transfer' && exists(t.accountId) && exists(t.toAccountId));
+  if (last) return { from: last.accountId, to: last.toAccountId };
+  const from = accounts.find((a) => a.type !== 'kart') ?? accounts[0];
+  if (!from) return { from: null, to: null };
+  const to = accounts.find((a) => a.id !== from.id && a.type === 'kart') ?? accounts.find((a) => a.id !== from.id);
+  return { from: from.id, to: to?.id ?? null };
 }
 
 export function newestFirst<T extends { date: string; createdAt: string }>(txs: T[]): T[] {
@@ -100,6 +151,35 @@ export function groupByDay<T extends { date: string; createdAt: string }>(txs: T
 export function localDate(d = new Date()): string {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/** "YYYY-MM-DD" ± gün. */
+export function shiftDay(date: string, delta: number): string {
+  const [y, m, d] = date.split('-').map(Number);
+  return localDate(new Date(y, m - 1, d + delta));
+}
+
+/**
+ * Ay takvimi ızgarası, haftanın ilk günü pazartesi. Ay dışındaki hücreler null.
+ * Satır sayısı 4-6.
+ */
+export function monthGrid(month: string): (string | null)[][] {
+  const [y, m] = month.split('-').map(Number);
+  const first = new Date(y, m - 1, 1);
+  const days = new Date(y, m, 0).getDate();
+  const lead = (first.getDay() + 6) % 7; // pazartesi = 0
+  const cells: (string | null)[] = Array.from({ length: lead }, () => null);
+  for (let d = 1; d <= days; d++) cells.push(`${month}-${String(d).padStart(2, '0')}`);
+  while (cells.length % 7) cells.push(null);
+  const rows: (string | null)[][] = [];
+  for (let i = 0; i < cells.length; i += 7) rows.push(cells.slice(i, i + 7));
+  return rows;
+}
+
+/** "14 Aralık 2026" */
+export function longDate(date: string): string {
+  const [y, m, d] = date.split('-').map(Number);
+  return `${d} ${AYLAR[m - 1]} ${y}`;
 }
 
 export function shiftMonth(month: string, delta: number): string {
@@ -146,6 +226,14 @@ export function amountTextToKurus(text: string): number {
   if (!text) return 0;
   const [int, frac = ''] = text.split(',');
   return Number(int || '0') * 100 + Number((frac + '00').slice(0, 2));
+}
+
+/** Kuruş → tuş takımı metni (düzenleme için): 125050 → "1250,5", 120000 → "1200". */
+export function kurusToAmountText(kurus: number): string {
+  const int = Math.floor(kurus / 100);
+  const frac = kurus % 100;
+  if (frac === 0) return String(int);
+  return `${int},${String(frac).padStart(2, '0').replace(/0$/, '')}`;
 }
 
 /** Tuş takımı metnini binlik ayraçla gösterir: "1250,5" → "1.250,5". */

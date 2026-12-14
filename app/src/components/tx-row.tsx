@@ -1,31 +1,49 @@
 import { Image } from 'expo-image';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
-import { LineIcon } from '@/components/line-icon';
+import { IconPaths, LineIcon } from '@/components/line-icon';
 import { AppText } from '@/components/ui';
 import { categoryById } from '@/constants/categories';
 import { Colors, Fonts } from '@/constants/theme';
 import { formatTL } from '@/lib/money';
-import type { Transaction } from '@/state/app-state';
+import { signedFor } from '@/lib/ledger';
+import type { Account, Transaction } from '@/state/app-state';
 
-/** İşlem satırı. Gelir/gider yalnız renkle değil + / − işaretiyle de ayrılır (docs/04, erişilebilirlik). */
-export function TxRow({ tx, accountName }: { tx: Transaction; accountName?: string }) {
-  const c = categoryById(tx.category);
-  const gelir = tx.kind === 'gelir';
+/**
+ * İşlem satırı. Gelir/gider yalnız renkle değil + / − işaretiyle de ayrılır (docs/04, erişilebilirlik).
+ * `forAccountId` verilirse tutar o hesabın gözünden gösterilir (transfer o hesaba giriyorsa +).
+ */
+export function TxRow({ tx, accounts, forAccountId, onPress }: { tx: Transaction; accounts: Account[]; forAccountId?: string; onPress?: () => void }) {
+  const name = (id: string | null) => accounts.find((a) => a.id === id)?.name ?? 'Silinmiş hesap';
+  const transfer = tx.kind === 'transfer';
+  const c = transfer ? { label: 'Transfer', icon: IconPaths.transfer } : categoryById(tx.category);
   const amount = formatTL(tx.amountKurus / 100);
+  const where = transfer ? `${name(tx.accountId)} → ${name(tx.toAccountId)}` : forAccountId ? null : name(tx.accountId);
+
+  // İşaret: hesap görünümünde hesaba göre; genel listede transfer işaretsiz (para el değiştirir, kazanç/kayıp değil).
+  const s = forAccountId ? Math.sign(signedFor(tx, forAccountId)) : transfer ? 0 : tx.kind === 'gelir' ? 1 : -1;
+  const sign = s > 0 ? '+' : s < 0 ? '−' : '';
+  const color = s > 0 ? Colors.income : Colors.text;
+  const kindWord = transfer ? 'transfer' : tx.kind === 'gelir' ? 'gelir' : 'gider';
+  const sub = [tx.note ? c.label : null, where].filter(Boolean).join(' · ');
+
   return (
-    <View style={styles.row} accessible accessibilityLabel={`${c.label}, ${gelir ? 'gelir' : 'gider'} ${amount}${accountName ? ', ' + accountName : ''}`}>
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={`${tx.note || c.label}, ${kindWord} ${sign === '−' ? 'eksi ' : ''}${amount}${where ? ', ' + where : ''}`}
+      accessibilityHint={onPress ? 'Düzenlemek için dokun' : undefined}
+      style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}>
       <View style={styles.icon}>
         <LineIcon d={c.icon} color={Colors.accent} />
       </View>
       <View style={{ flex: 1 }}>
         <AppText style={styles.title} numberOfLines={1}>{tx.note || c.label}</AppText>
-        {(accountName || tx.note) && (
-          <AppText style={styles.sub} numberOfLines={1}>{[tx.note ? c.label : null, accountName].filter(Boolean).join(' · ')}</AppText>
-        )}
+        {sub !== '' && <AppText style={styles.sub} numberOfLines={1}>{sub}</AppText>}
       </View>
-      <AppText style={[styles.amount, gelir && { color: Colors.income }]}>{gelir ? '+' : '−'}{amount}</AppText>
-    </View>
+      <AppText style={[styles.amount, { color }]}>{sign}{amount}</AppText>
+    </Pressable>
   );
 }
 

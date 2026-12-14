@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -17,7 +18,6 @@ export default function Islemler() {
   const inMonth = transactions.filter((t) => monthKey(t.date) === month);
   const totals = monthTotals(transactions, month);
   const groups = groupByDay(inMonth);
-  const accountName = (id: string) => accounts.find((a) => a.id === id)?.name;
   const atCurrent = month === thisMonth;
 
   return (
@@ -59,7 +59,7 @@ export default function Islemler() {
               <AppText variant="label">{dayLabel(g.date).toLocaleUpperCase('tr-TR')}</AppText>
               <View style={styles.list}>
                 {g.items.map((t) => (
-                  <TxRow key={t.id} tx={t} accountName={accountName(t.accountId)} />
+                  <TxRow key={t.id} tx={t} accounts={accounts} onPress={() => router.push({ pathname: '/islem/[id]', params: { id: t.id } })} />
                 ))}
               </View>
             </View>
