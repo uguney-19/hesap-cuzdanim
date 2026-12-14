@@ -61,7 +61,7 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 
 | Ne | Nerede | Nasıl |
 |---|---|---|
-| Hesaplar ve işlemler | `akce.db` (SQLite) | **SQLCipher** ile şifreli. Tutarlar kuruş cinsinden tam sayı. Şema sürümü `PRAGMA user_version` ile (şu an 4: v3 transfer için `to_account_id`, v4 kartta `statement_day` ve `due_day`, v5 işlemde `installments`, v6 `recurring` tablosu). Geçişler tek işlemde yapılır, yarım kalmaz. Yabancı anahtarlar açık. |
+| Hesaplar ve işlemler | `akce.db` (SQLite) | **SQLCipher** ile şifreli. Tutarlar kuruş cinsinden tam sayı. Şema sürümü `PRAGMA user_version` ile (şu an 6: v3 transfer için `to_account_id`, v4 kartta `statement_day` ve `due_day`, v5 işlemde `installments`, v6 `recurring` tablosu). Geçişler tek işlemde yapılır, yarım kalmaz. Yabancı anahtarlar açık. |
 | Veritabanı anahtarı | Güvenli kasa (Android Keystore) | İlk açılışta rastgele 256 bit; yalnızca bu cihazda, cihaz kilidi açıkken okunur. |
 | PIN | Güvenli kasa | Düz metin değil, tuzlanmış SHA-256 özeti. |
 | Yanlış PIN | Güvenli kasa | 5 yanlıştan sonra 30 sn bekleme, her yeni yanlışta iki katı (en çok 15 dk). Uygulamayı kapatıp açmak sayacı sıfırlamaz. |
