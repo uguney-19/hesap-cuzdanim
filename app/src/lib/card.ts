@@ -47,9 +47,23 @@ export function dueDateFor(statement: string, dueDay: number): string {
 /** Borca etkisi: + borç artar (harcama, karttan nakit), − azalır (ödeme, iade). */
 const debtDelta = (t: LedgerTx, cardId: string) => -signedFor(t, cardId);
 
-/** Ekstreye giren kalemler. Taksit gelince her taksit ayrı tarihli kalem olacak; şimdilik işlem = kalem. */
+/** Tarihe ay ekler; ay kısaysa son güne yaslanır (31 Ocak + 1 ay = 28 Şubat). */
+export function addMonths(date: string, n: number): string {
+  const [y, m, d] = parts(date);
+  return dateInMonth(y, m + n, d);
+}
+
+/**
+ * Ekstreye giren kalemler. Peşin işlem tek kalem. Taksitli harcamada her taksit bir ay arayla ayrı kalem;
+ * kuruş artığı ilk taksite eklenir (12.500,00 / 12 → 1.041,74 + 11 × 1.041,66).
+ * Limitten ise harcamanın tamamı hemen düşer (bkz. `balances`).
+ */
 export function postings(t: LedgerTx): { date: string; amountKurus: number }[] {
-  return [{ date: t.date, amountKurus: t.amountKurus }];
+  const n = Math.max(1, t.installments ?? 1);
+  if (n === 1) return [{ date: t.date, amountKurus: t.amountKurus }];
+  const base = Math.floor(t.amountKurus / n);
+  const first = t.amountKurus - base * (n - 1);
+  return Array.from({ length: n }, (_, i) => ({ date: addMonths(t.date, i), amountKurus: i === 0 ? first : base }));
 }
 
 function debtThrough(txs: LedgerTx[], cardId: string, until: string): number {
@@ -177,4 +191,76 @@ export function relativeDays(days: number): string {
   if (days === 1) return 'yarın';
   if (days < 0) return `${-days} gün geçti`;
   return `${days} gün`;
+}
+
+const monthOf = (d: string) => d.slice(0, 7);
+
+/** Kalemin ödeneceği ay: kartın günleri varsa son ödeme ayı, yoksa kalemin ayı. */
+function payMonth(card: CardInfo, date: string): string {
+  if (card.statementDay && card.dueDay) return monthOf(dueDateFor(statementCovering(card.statementDay, date), card.dueDay));
+  return monthOf(date);
+}
+
+export type InstallmentMonth = { month: string; totalKurus: number; byCard: Record<string, number> };
+
+/** Önümüzdeki `months` ayın taksit yükü (yalnızca taksitli harcamalar), ödeneceği aya göre. */
+export function installmentLoad(cards: CardInfo[], txs: LedgerTx[], today = localDate(), months = 12): InstallmentMonth[] {
+  const [y, m] = parts(today);
+  const out: InstallmentMonth[] = Array.from({ length: months }, (_, i) => ({ month: dateInMonth(y, m + i, 1).slice(0, 7), totalKurus: 0, byCard: {} }));
+  const idx = new Map(out.map((o, i) => [o.month, i]));
+  for (const t of txs) {
+    if (t.kind !== 'gider' || t.installments <= 1) continue;
+    const card = cards.find((c) => c.id === t.accountId);
+    if (!card) continue;
+    for (const p of postings(t)) {
+      const i = idx.get(payMonth(card, p.date));
+      if (i === undefined) continue;
+      out[i].totalKurus += p.amountKurus;
+      out[i].byCard[card.id] = (out[i].byCard[card.id] ?? 0) + p.amountKurus;
+    }
+  }
+  return out;
+}
+
+export type ActiveInstallment = {
+  txId: string;
+  cardId: string;
+  /** Ekstreye girmiş taksit sayısı (bugün dahil). */
+  posted: number;
+  total: number;
+  monthlyKurus: number;
+  remainingKurus: number;
+  lastDate: string;
+};
+
+/** Bitmemiş taksitli harcamalar, en çok kalanı önce. */
+export function activeInstallments(cards: CardInfo[], txs: LedgerTx[], today = localDate()): ActiveInstallment[] {
+  const out: ActiveInstallment[] = [];
+  for (const t of txs) {
+    if (t.kind !== 'gider' || t.installments <= 1 || !cards.some((c) => c.id === t.accountId)) continue;
+    const ps = postings(t);
+    const posted = ps.filter((p) => p.date <= today).length;
+    if (posted === ps.length) continue;
+    out.push({
+      txId: t.id,
+      cardId: t.accountId,
+      posted,
+      total: ps.length,
+      monthlyKurus: ps[ps.length - 1].amountKurus,
+      remainingKurus: ps.filter((p) => p.date > today).reduce((s, p) => s + p.amountKurus, 0),
+      lastDate: ps[ps.length - 1].date,
+    });
+  }
+  return out.sort((a, b) => b.remainingKurus - a.remainingKurus);
+}
+
+/** Kartta henüz ekstreye girmemiş taksitlerin toplamı (açık dönemden sonrası). */
+export function futureInstallmentsKurus(card: CardInfo, txs: LedgerTx[], today = localDate()): number {
+  const after = card.statementDay ? statementCovering(card.statementDay, today) : today;
+  let s = 0;
+  for (const t of txs) {
+    if (t.kind !== 'gider' || t.installments <= 1 || t.accountId !== card.id) continue;
+    for (const p of postings(t)) if (p.date > after) s += p.amountKurus;
+  }
+  return s;
 }

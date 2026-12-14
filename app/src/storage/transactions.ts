@@ -5,7 +5,7 @@ import type { LedgerTx, TxKind } from '@/lib/ledger';
 
 export type Transaction = LedgerTx & { note: string | null };
 
-type Row = { id: string; account_id: string; to_account_id: string | null; kind: TxKind; amount_kurus: number; category: string; note: string | null; date: string; created_at: string };
+type Row = { id: string; account_id: string; to_account_id: string | null; kind: TxKind; amount_kurus: number; category: string; note: string | null; date: string; created_at: string; installments: number };
 
 const fromRow = (r: Row): Transaction => ({
   id: r.id,
@@ -17,6 +17,7 @@ const fromRow = (r: Row): Transaction => ({
   note: r.note,
   date: r.date,
   createdAt: r.created_at,
+  installments: r.installments ?? 1,
 });
 
 export async function listTransactions(db: SQLiteDatabase): Promise<Transaction[]> {
@@ -31,16 +32,16 @@ export async function insertTransaction(
   const id = Crypto.randomUUID();
   const createdAt = new Date().toISOString();
   await db.runAsync(
-    'INSERT INTO transactions (id, account_id, to_account_id, kind, amount_kurus, category, note, date, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    id, t.accountId, t.toAccountId, t.kind, t.amountKurus, t.category, t.note, t.date, createdAt,
+    'INSERT INTO transactions (id, account_id, to_account_id, kind, amount_kurus, category, note, date, created_at, installments) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    id, t.accountId, t.toAccountId, t.kind, t.amountKurus, t.category, t.note, t.date, createdAt, t.installments,
   );
   return { ...t, id, createdAt };
 }
 
 export async function updateTransaction(db: SQLiteDatabase, t: Transaction): Promise<void> {
   await db.runAsync(
-    'UPDATE transactions SET account_id = ?, to_account_id = ?, kind = ?, amount_kurus = ?, category = ?, note = ?, date = ? WHERE id = ?',
-    t.accountId, t.toAccountId, t.kind, t.amountKurus, t.category, t.note, t.date, t.id,
+    'UPDATE transactions SET account_id = ?, to_account_id = ?, kind = ?, amount_kurus = ?, category = ?, note = ?, date = ?, installments = ? WHERE id = ?',
+    t.accountId, t.toAccountId, t.kind, t.amountKurus, t.category, t.note, t.date, t.installments, t.id,
   );
 }
 

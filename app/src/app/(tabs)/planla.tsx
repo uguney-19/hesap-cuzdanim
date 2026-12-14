@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { InstallmentPlan } from '@/components/installment-plan';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { MonthCalendar } from '@/components/month-calendar';
 import { EmptyState } from '@/components/tx-row';
@@ -21,6 +22,7 @@ export default function Planla() {
   const today = localDate();
   const [month, setMonth] = useState(monthKey(today));
   const [day, setDay] = useState<string | null>(null);
+  const [view, setView] = useState<'odemeler' | 'taksitler'>('odemeler');
 
   const cards = accounts.filter((a) => a.type === 'kart');
   const configured = cards.filter((c) => c.statementDay && c.dueDay);
@@ -35,8 +37,22 @@ export default function Planla() {
     <SafeAreaView style={styles.root} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content}>
         <AppText variant="heading" accessibilityRole="header">Planla</AppText>
+        <View style={styles.segment} accessibilityRole="tablist">
+          {(
+            [
+              ['odemeler', 'Ödemeler'],
+              ['taksitler', 'Taksitler'],
+            ] as const
+          ).map(([id, label]) => (
+            <Pressable key={id} accessibilityRole="tab" aria-selected={view === id} onPress={() => setView(id)} style={[styles.segItem, view === id && styles.segOn]}>
+              <AppText style={[styles.segText, view === id && styles.segTextOn]}>{label}</AppText>
+            </Pressable>
+          ))}
+        </View>
 
-        {configured.length === 0 ? (
+        {view === 'taksitler' ? (
+          <InstallmentPlan />
+        ) : configured.length === 0 ? (
           <>
             <EmptyState
               image={require('@/assets/images/illustrations/06-takvim.png')}
@@ -138,6 +154,11 @@ function EventRow({ e, name, today }: { e: PaymentEvent; name: string; today: st
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.background },
   content: { padding: 20, gap: 14, paddingBottom: 32 },
+  segment: { flexDirection: 'row', padding: 4, borderRadius: Radius.button, backgroundColor: Colors.surface1, gap: 4 },
+  segItem: { flex: 1, height: 38, borderRadius: Radius.chip, alignItems: 'center', justifyContent: 'center' },
+  segOn: { backgroundColor: Colors.surface2 },
+  segText: { fontFamily: Fonts.semibold, fontSize: 14, color: Colors.textSecondary },
+  segTextOn: { color: Colors.text, fontFamily: Fonts.bold },
   card: { padding: 12, borderRadius: Radius.card, backgroundColor: Colors.surface1, gap: 8 },
   legend: { flexDirection: 'row', gap: 16, justifyContent: 'center', paddingBottom: 4 },
   legendText: { fontSize: 12, color: Colors.textSecondary },

@@ -23,9 +23,11 @@ import {
   type EntryKind,
   type TxKind,
 } from '@/lib/ledger';
+import { formatTL } from '@/lib/money';
 import { useAppState, type Account, type Transaction } from '@/state/app-state';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', 'sil'];
+const INSTALLMENT_OPTIONS = [1, 2, 3, 4, 5, 6, 9, 12, 18, 24];
 const KINDS: { id: TxKind; label: string }[] = [
   { id: 'gider', label: 'Gider' },
   { id: 'gelir', label: 'Gelir' },
@@ -35,7 +37,7 @@ const KINDS: { id: TxKind; label: string }[] = [
 /** Web'de tarayıcının odak halkası yerine kendi kenarlığımız. */
 const noWebOutline = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null;
 
-type Panel = 'tuslar' | 'tarih' | 'not';
+type Panel = 'tuslar' | 'tarih' | 'not' | 'taksit';
 
 /**
  * Hızlı giriş ve düzenleme (docs/03): önce tutar, sonra kategori, sonra kaydet.
@@ -72,6 +74,7 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
   });
   const [date, setDate] = useState(editing?.date ?? today);
   const [note, setNote] = useState(editing?.note ?? '');
+  const [installments, setInstallments] = useState(editing?.installments ?? 1);
   const [panel, setPanel] = useState<Panel>('tuslar');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -86,6 +89,10 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
   const shown = showAll ? defaults : quick;
 
   const kurus = amountTextToKurus(amount);
+  // Taksit yalnızca kartla giderde; başka hesaba geçince peşin sayılır.
+  const canInstall = kind === 'gider' && accounts.find((a) => a.id === accountId)?.type === 'kart';
+  const effInstallments = canInstall ? installments : 1;
+  const installmentText = (n: number) => (n === 1 ? 'Peşin' : `${n} taksit`);
   const canSave =
     !saving &&
     kurus > 0 &&
@@ -110,6 +117,7 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
       category: transfer ? TRANSFER_CATEGORY : category!,
       note: note.trim() || null,
       date,
+      installments: effInstallments,
     };
     if (editing) await updateTransaction({ ...editing, ...data });
     else await addTransaction(data);
@@ -167,10 +175,18 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
             </AppText>
             <AppText style={styles.currency}>₺</AppText>
           </Pressable>
+          {effInstallments > 1 && kurus > 0 && (
+            <AppText style={styles.perInstall}>
+              {effInstallments} × {formatTL(Math.floor(kurus / effInstallments) / 100)}
+            </AppText>
+          )}
 
           <View style={styles.metaRow}>
             <Chip icon={IconPaths.takvim} label={dayLabel(date, today)} on={panel === 'tarih'} onPress={() => setPanel(panel === 'tarih' ? 'tuslar' : 'tarih')} a11y="Tarih" />
             <Chip icon={IconPaths.kalem} label={note.trim() || 'Not ekle'} on={panel === 'not'} onPress={() => setPanel(panel === 'not' ? 'tuslar' : 'not')} a11y="Not" flex />
+            {canInstall && (
+              <Chip icon={IconPaths.kart} label={installmentText(installments)} on={panel === 'taksit'} onPress={() => setPanel(panel === 'taksit' ? 'tuslar' : 'taksit')} a11y="Taksit" />
+            )}
           </View>
 
           {transfer ? (
@@ -235,6 +251,30 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
               <Chip label="Dün" on={date === shiftDay(today, -1)} onPress={() => { setDate(shiftDay(today, -1)); setPanel('tuslar'); }} />
             </View>
             <MonthCalendar value={date} max={today} onChange={(d) => { setDate(d); setPanel('tuslar'); }} />
+          </View>
+        )}
+        {panel === 'taksit' && canInstall && (
+          <View style={styles.panel}>
+            <AppText variant="label">TAKSİT</AppText>
+            <View style={styles.installGrid} accessibilityRole="radiogroup">
+              {INSTALLMENT_OPTIONS.map((n) => (
+                <Pressable
+                  key={n}
+                  accessibilityRole="radio"
+                  aria-checked={installments === n}
+                  accessibilityLabel={installmentText(n)}
+                  onPress={() => {
+                    setInstallments(n);
+                    setPanel('tuslar');
+                  }}
+                  style={[styles.installItem, installments === n && styles.chipOn]}>
+                  <AppText style={[styles.chipText, installments === n && { color: Colors.onAccent }]}>{n === 1 ? 'Peşin' : `${n}`}</AppText>
+                </Pressable>
+              ))}
+            </View>
+            <AppText variant="secondary" style={{ fontSize: 13 }}>
+              Tutarın tamamı limitten hemen düşer; her ay bir taksit ekstreye girer.
+            </AppText>
           </View>
         )}
         {panel === 'not' && (
@@ -338,6 +378,9 @@ const styles = StyleSheet.create({
   digit: { fontFamily: Fonts.medium, fontSize: 24 },
   del: { fontSize: 22, color: Colors.textSecondary },
   panel: { paddingHorizontal: 20, gap: 8 },
+  installGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  installItem: { width: 58, height: 44, borderRadius: 12, borderWidth: 1, borderColor: Colors.line, backgroundColor: Colors.surface1, alignItems: 'center', justifyContent: 'center' },
+  perInstall: { textAlign: 'center', marginTop: -8, fontSize: 14, color: Colors.textSecondary, fontVariant: ['tabular-nums'] },
   noteInput: { height: 50, paddingHorizontal: 14, borderRadius: Radius.button, backgroundColor: Colors.surface1, borderWidth: 1, borderColor: Colors.accent, color: Colors.text, fontFamily: Fonts.regular, fontSize: 16 },
   footer: { paddingHorizontal: 20, paddingTop: 6, paddingBottom: 8 },
   confirm: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 52 },

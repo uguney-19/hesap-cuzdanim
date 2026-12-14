@@ -9,7 +9,7 @@ import { IconPaths, LineIcon } from '@/components/line-icon';
 import { EmptyState, TxRow } from '@/components/tx-row';
 import { AppText, Button } from '@/components/ui';
 import { Colors, Fonts, Radius } from '@/constants/theme';
-import { cardCycle, daysBetween, relativeDays } from '@/lib/card';
+import { cardCycle, daysBetween, futureInstallmentsKurus, relativeDays } from '@/lib/card';
 import { balances, dayLabel, groupByDay, localDate, longDate, touchesAccount } from '@/lib/ledger';
 import { formatTL } from '@/lib/money';
 import { useAppState, type AccountType } from '@/state/app-state';
@@ -176,12 +176,14 @@ function CardCycleBox({ accountId }: { accountId: string }) {
   }
   const u = c.upcoming;
   const days = daysBetween(today, u.dueDate);
+  const future = futureInstallmentsKurus(card, transactions, today);
   return (
     <View style={styles.cycle}>
       <CycleRow label="Son ödeme" value={`${longDate(u.dueDate)} · ${relativeDays(days)}`} strong={days <= 3 && u.amountKurus > 0} />
       <CycleRow label={u.final ? 'Dönem borcu' : 'Tahmini ekstre'} value={formatTL(u.amountKurus / 100)} />
       {u.amountKurus > 0 && <CycleRow label="Asgari ödeme (tahmini)" value={formatTL(u.minKurus / 100)} />}
       <CycleRow label={u.final ? 'Sonraki kesim' : 'Hesap kesim'} value={longDate(c.nextStatement)} />
+      {future > 0 && <CycleRow label="Sonraki aylara taksit" value={formatTL(future / 100)} />}
     </View>
   );
 }

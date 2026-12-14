@@ -22,6 +22,8 @@ export type LedgerTx = {
   category: string;
   date: string;
   createdAt: string;
+  /** Taksit sayısı; 1 = peşin. Yalnızca kartla giderde 1'den büyük olur. */
+  installments: number;
 };
 
 export type Balance = {
@@ -197,6 +199,13 @@ export const monthLabel = (month: string) => {
 };
 
 export const monthName = (month: string) => AYLAR[Number(month.split('-')[1]) - 1];
+
+/** Bulunma hâli: "Ocak'ta", "Nisan'da", "Eylül'de" (ses uyumu ve sert ünsüz benzeşmesi). */
+const AY_EKI = ["'ta", "'ta", "'ta", "'da", "'ta", "'da", "'da", "'ta", "'de", "'de", "'da", "'ta"];
+export const monthLocative = (month: string) => {
+  const i = Number(month.split('-')[1]) - 1;
+  return AYLAR[i] + AY_EKI[i];
+};
 
 export function dayLabel(date: string, today = localDate()): string {
   if (date === today) return 'Bugün';

@@ -24,7 +24,7 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 | Alt menü | `src/app/(tabs)/_layout.tsx` | Ana Sayfa · İşlemler · (+) · Planla · Hesaplar. Ortadaki altın tuş hızlı girişi açar. |
 | Ana sayfa | `src/app/(tabs)/ana-sayfa.tsx` | Net durum, bu ayın gideri/geliri, 7 gün içindeki kart ödemeleri, "Bugün hangi kartla?" (en az 2 kart), son 5 işlem |
 | İşlemler | `src/app/(tabs)/islemler.tsx` | Ay ay gezinme, gelir/gider/net, gün gün gruplu liste (Bugün, Dün, 11 Aralık Cuma) |
-| Planla | `src/app/(tabs)/planla.tsx` | Ödeme takvimi: ay görünümü, son ödeme (kırmızı) ve hesap kesim (mavi) noktaları, güne dokununca o günün listesi |
+| Planla | `src/app/(tabs)/planla.tsx` | **Ödemeler:** ay takvimi, son ödeme (kırmızı) ve hesap kesim (mavi) noktaları, güne dokununca o günün listesi. **Taksitler:** 12 aylık taksit yükü grafiği, "Ocak'ta kartlarına toplam … taksit gelecek", devam eden taksitler |
 | Hesaplar | `src/app/(tabs)/hesaplar.tsx` | Türe göre gruplu bakiyeler; kartta borç, kullanılabilir limit |
 | Hızlı işlem ekle | `src/app/islem-ekle.tsx` | **Tutar → kategori → Kaydet, 3 dokunuş.** Gider/gelir, son kullanılan 6 kategori + "Tüm kategoriler", hesap önerisi |
 | İşlem düzenle / sil | `src/app/islem/[id].tsx` | Listedeki işleme dokununca açılır; aynı form (`src/components/tx-form.tsx`), sağ üstte sil (onaylı) |
@@ -39,6 +39,7 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 - **Dönem borcu:** son kesime kadarki borç − kesimden sonra yapılan ödemeler. Son ödeme geçmediyse ve borç kaldıysa "Dönem borcu", yoksa açık dönem "Tahmini ekstre" olarak gösterilir.
 - **Asgari ödeme (tahmini):** dönem borcunun limit 100 bin TL'ye kadar %20'si, 100-200 bin TL %30, üstü %40 (`MIN_PAYMENT_TIERS`). %20 ve %40 kesin; %30 dilimi Kasım 2026 basın haberlerine dayanıyor, BDDK metninden doğrulanmadı. Ekstredeki tutar esastır.
 - **Bugün hangi kartla?** Bugünkü harcamanın son ödemesi en geç hangi kartta geliyorsa o.
+- **Taksit:** kartla giderde "Peşin" düğmesinden 2-24 taksit. Tutarın tamamı limitten hemen düşer; her ay bir taksit ekstreye girer (kuruş artığı ilk taksitte). Taksit yükü, kartın günleri varsa ödeneceği aya, yoksa taksit ayına göre sayılır.
 
 ### Hızlı girişin kuralları
 
@@ -58,7 +59,7 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 
 | Ne | Nerede | Nasıl |
 |---|---|---|
-| Hesaplar ve işlemler | `akce.db` (SQLite) | **SQLCipher** ile şifreli. Tutarlar kuruş cinsinden tam sayı. Şema sürümü `PRAGMA user_version` ile (şu an 4: v3 transfer için `to_account_id`, v4 kartta `statement_day` ve `due_day`). Geçişler tek işlemde yapılır, yarım kalmaz. Yabancı anahtarlar açık. |
+| Hesaplar ve işlemler | `akce.db` (SQLite) | **SQLCipher** ile şifreli. Tutarlar kuruş cinsinden tam sayı. Şema sürümü `PRAGMA user_version` ile (şu an 4: v3 transfer için `to_account_id`, v4 kartta `statement_day` ve `due_day`, v5 işlemde `installments`). Geçişler tek işlemde yapılır, yarım kalmaz. Yabancı anahtarlar açık. |
 | Veritabanı anahtarı | Güvenli kasa (Android Keystore) | İlk açılışta rastgele 256 bit; yalnızca bu cihazda, cihaz kilidi açıkken okunur. |
 | PIN | Güvenli kasa | Düz metin değil, tuzlanmış SHA-256 özeti. |
 | Yanlış PIN | Güvenli kasa | 5 yanlıştan sonra 30 sn bekleme, her yeni yanlışta iki katı (en çok 15 dk). Uygulamayı kapatıp açmak sayacı sıfırlamaz. |
@@ -82,7 +83,7 @@ npx expo start --dev-client
 
 ## Henüz olmayanlar
 
-- Taksitli harcama, tekrarlayan işlemler, arama/filtre, kullanıcı kategorileri.
+- Tekrarlayan işlemler, arama/filtre, kullanıcı kategorileri.
 - Bütçeler, raporlar, bildirimler.
 - PIN değiştirme ve "PIN'imi unuttum" (verileri silip baştan başlama) ayarlar ekranıyla gelecek.
 - Şifreli yedek dosyası dışa/içe aktarma.

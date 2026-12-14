@@ -8,9 +8,9 @@ const acc = [
   { id: 'n', type: 'nakit' as const, openingKurus: 1_000_00 },
 ];
 const tx = (id: string, accountId: string, kind: L.TxKind, amountKurus: number, category: string, date: string, createdAt = date + 'T10:00:00Z') =>
-  ({ id, accountId, toAccountId: null as string | null, kind, amountKurus, category, date, createdAt });
+  ({ id, accountId, toAccountId: null as string | null, kind, amountKurus, category, date, createdAt, installments: 1 });
 const tr = (id: string, from: string, to: string, amountKurus: number, date: string) =>
-  ({ id, accountId: from, toAccountId: to as string | null, kind: 'transfer' as L.TxKind, amountKurus, category: 'transfer', date, createdAt: date + 'T11:00:00Z' });
+  ({ id, accountId: from, toAccountId: to as string | null, kind: 'transfer' as L.TxKind, amountKurus, category: 'transfer', date, createdAt: date + 'T11:00:00Z', installments: 1 });
 const txs = [
   tx('1', 'b', 'gelir', 59_500_00, 'maas', '2026-12-01'),
   tx('2', 'k', 'gider', 2_450_00, 'market', '2026-12-10'),
@@ -143,4 +143,9 @@ test('kurus to keypad text round-trips', () => {
   assert.equal(L.kurusToAmountText(125050), '1250,5');
   assert.equal(L.kurusToAmountText(120000), '1200');
   assert.equal(L.kurusToAmountText(5), '0,05');
+});
+
+test('month locative suffixes', () => {
+  const got = Array.from({ length: 12 }, (_, i) => L.monthLocative(`2027-${String(i + 1).padStart(2, '0')}`));
+  assert.deepEqual(got, ["Ocak'ta", "Şubat'ta", "Mart'ta", "Nisan'da", "Mayıs'ta", "Haziran'da", "Temmuz'da", "Ağustos'ta", "Eylül'de", "Ekim'de", "Kasım'da", "Aralık'ta"]);
 });

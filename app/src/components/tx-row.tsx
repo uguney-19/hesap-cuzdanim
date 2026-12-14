@@ -25,7 +25,7 @@ export function TxRow({ tx, accounts, forAccountId, onPress }: { tx: Transaction
   const sign = s > 0 ? '+' : s < 0 ? '−' : '';
   const color = s > 0 ? Colors.income : Colors.text;
   const kindWord = transfer ? 'transfer' : tx.kind === 'gelir' ? 'gelir' : 'gider';
-  const sub = [tx.note ? c.label : null, where].filter(Boolean).join(' · ');
+  const sub = [tx.note ? c.label : null, where, tx.installments > 1 ? `${tx.installments} taksit` : null].filter(Boolean).join(' · ');
 
   return (
     <Pressable

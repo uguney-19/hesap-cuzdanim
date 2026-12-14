@@ -5,7 +5,7 @@ import * as C from './card.ts';
 import type { LedgerTx } from './ledger.ts';
 
 const tx = (id: string, accountId: string, kind: LedgerTx['kind'], amountKurus: number, date: string, toAccountId: string | null = null): LedgerTx =>
-  ({ id, accountId, toAccountId, kind, amountKurus, category: kind === 'transfer' ? 'transfer' : 'x', date, createdAt: date + 'T10:00:00Z' });
+  ({ id, accountId, toAccountId, kind, amountKurus, category: kind === 'transfer' ? 'transfer' : 'x', date, createdAt: date + 'T10:00:00Z', installments: 1 });
 
 const card: C.CardInfo = { id: 'k', openingKurus: 50_000_00, statementDay: 28, dueDay: 7 };
 
@@ -83,4 +83,40 @@ test('card events for a month', () => {
     ['2027-01-07', 'son-odeme', null],
     ['2027-01-28', 'kesim', null],
   ]);
+});
+
+const inst = (id: string, accountId: string, amountKurus: number, date: string, n: number): LedgerTx => ({ ...tx(id, accountId, 'gider', amountKurus, date), installments: n });
+
+test('installment postings split monthly, remainder on the first', () => {
+  const ps = C.postings(inst('i', 'k', 12_500_00, '2027-01-31', 12));
+  assert.equal(ps.length, 12);
+  assert.equal(ps.reduce((s, p) => s + p.amountKurus, 0), 12_500_00);
+  assert.equal(ps[0].amountKurus, 1_041_74);
+  assert.equal(ps[1].amountKurus, 1_041_66);
+  assert.deepEqual(ps.slice(0, 3).map((p) => p.date), ['2027-01-31', '2027-02-28', '2027-03-31']);
+});
+
+test('installments: statement holds one share, limit holds the whole', () => {
+  const txs = [inst('i', 'k', 12_000_00, '2026-11-20', 12)];
+  // Nov 28 statement only includes the first 1.000
+  const c = C.cardCycle(card, txs, '2026-12-05')!;
+  assert.equal(c.upcoming.amountKurus, 1_000_00);
+  assert.equal(c.upcoming.minKurus, 200_00);
+  // next statement (Dec 28) estimate: first + second share
+  const c2 = C.cardCycle(card, [...txs, tx('p', 'b', 'transfer', 1_000_00, '2026-12-06', 'k')], '2026-12-14')!;
+  assert.equal(c2.upcoming.statement, '2026-12-28');
+  assert.equal(c2.upcoming.amountKurus, 1_000_00);
+  assert.equal(C.futureInstallmentsKurus(card, txs, '2026-12-14'), 10_000_00);
+});
+
+test('installment load by payment month and active list', () => {
+  const txs = [inst('i', 'k', 6_000_00, '2026-11-20', 6), inst('j', 'w', 3_000_00, '2026-12-12', 3), tx('x', 'k', 'gider', 999_00, '2026-12-01')];
+  const cards: C.CardInfo[] = [card, { id: 'w', openingKurus: 1, statementDay: null, dueDay: null }];
+  const load = C.installmentLoad(cards, txs, '2026-12-14', 12);
+  assert.equal(load[0].month, '2026-12');
+  // k: Nov 20 share is in Nov 28 statement, paid Dec 7 → December; w has no days → by posting month
+  assert.deepEqual(load.slice(0, 7).map((m) => m.totalKurus), [2_000_00, 2_000_00, 2_000_00, 1_000_00, 1_000_00, 1_000_00, 0]);
+  assert.deepEqual(load[1].byCard, { k: 1_000_00, w: 1_000_00 });
+  const act = C.activeInstallments(cards, txs, '2026-12-14');
+  assert.deepEqual(act.map((a) => [a.txId, a.posted, a.total, a.remainingKurus]), [['i', 1, 6, 5_000_00], ['j', 1, 3, 2_000_00]]);
 });
