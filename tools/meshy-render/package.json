@@ -1,0 +1,6 @@
+{
+  "name": "akce-meshy-render",
+  "private": true,
+  "description": "Meshy GLB modellerini tek tip stüdyo ışığıyla şeffaf PNG'ye çevirir.",
+  "dependencies": { "three": "0.170.0", "@fontsource/manrope": "^5.0.0" }
+}

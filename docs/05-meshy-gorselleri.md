@@ -1,6 +1,16 @@
 # 05 · Meshy Görsel Listesi
 
-> **Durum (2026-12-14):** 8 model üretildi ve `assets/meshy/` klasörüne kondu. Ayrıntılar ve ön izleme: [assets/meshy/README.md](../assets/meshy/README.md).
+> **Durum (2026-12-14):** 8 model üretildi ve `assets/meshy/` klasörüne kondu. Ayrıntılar: [assets/meshy/README.md](../assets/meshy/README.md).
+> PNG çıktıları hazır (yapılacaklar listesindeki 1-3. adımlar). Ekranlara yerleştirme (4. adım) bekliyor.
+>
+> | Klasör | İçerik |
+> |---|---|
+> | `assets/images/illustrations/` | 8 görsel, şeffaf zemin: `01-sikke.png` (280 px), `@2x` (560 px), `@3x` (840 px). Expo bu adlandırmayı otomatik tanır. |
+> | `assets/app-icon/icon.png` | 1024×1024 uygulama ikonu (iOS ve genel) |
+> | `assets/app-icon/adaptive-icon-foreground.png` / `-background.png` | Android adaptive icon katmanları, 1024×1024. Sikke güvenli alanın içinde. |
+> | `assets/app-icon/play-store-icon-512.png` | Play Store simgesi, 512×512 |
+> | `assets/app-icon/play-feature-graphic-1024x500.png` | Play Store öne çıkan görsel |
+> | `tools/meshy-render/` | Render betikleri: ışığı veya açıyı değiştirip hepsini yeniden üretmek için |
 
 > 8 görsel, hepsi aynı malzeme ve stilde. Siz Meshy'de üretip `.glb` dosyasını indirirsiniz. Işığı, açıyı ve PNG çıktılarını ben ayarlarım.
 

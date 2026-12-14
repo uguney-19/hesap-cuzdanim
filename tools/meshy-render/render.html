@@ -1,0 +1,37 @@
+<!DOCTYPE html><html><head><style>html,body{margin:0;background:transparent}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script></head><body>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+const q=new URLSearchParams(location.search);
+const S=+q.get('size')||1024, yaw=+(q.get('yaw')||-30), pitch=+(q.get('pitch')||0), roll=+(q.get('roll')||0), elev=+(q.get('elev')||14), pad=+(q.get('pad')||1.0);
+const r=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
+r.setPixelRatio(1); r.setSize(S,S); r.setClearColor(0x000000,0);
+r.outputColorSpace=THREE.SRGBColorSpace; r.toneMapping=THREE.ACESFilmicToneMapping; r.toneMappingExposure=+(q.get('exp')||1.0);
+document.body.appendChild(r.domElement);
+const scene=new THREE.Scene();
+const pm=new THREE.PMREMGenerator(r);
+scene.environment=pm.fromScene(new RoomEnvironment(),0.04).texture;
+scene.environmentIntensity=0.55;
+// Studio: soft key from upper-left, low fill, champagne-gold rim from behind.
+const key=new THREE.DirectionalLight(0xfff4e6,2.6); key.position.set(-4,5,4); scene.add(key);
+const fill=new THREE.DirectionalLight(0xdfe6f2,0.35); fill.position.set(4,0.5,3); scene.add(fill);
+const rim1=new THREE.DirectionalLight(0xE2C48A,6.0); rim1.position.set(5,3,-3); scene.add(rim1);
+const rim2=new THREE.DirectionalLight(0xD6B676,3.0); rim2.position.set(-5,2,-2.5); scene.add(rim2);
+const cam=new THREE.PerspectiveCamera(28,1,0.01,100);
+new GLTFLoader().load('models/'+q.get('m')+'.glb',g=>{
+  const o=g.scene, pivot=new THREE.Group();
+  const b=new THREE.Box3().setFromObject(o), c=b.getCenter(new THREE.Vector3());
+  o.position.sub(c); pivot.add(o);
+  pivot.rotation.set(THREE.MathUtils.degToRad(pitch),THREE.MathUtils.degToRad(yaw),THREE.MathUtils.degToRad(roll),'YXZ');
+  scene.add(pivot);
+  pivot.updateMatrixWorld(true);
+  const sph=new THREE.Box3().setFromObject(pivot).getBoundingSphere(new THREE.Sphere());
+  const d=sph.radius*pad/Math.sin(THREE.MathUtils.degToRad(cam.fov/2));
+  const e=THREE.MathUtils.degToRad(elev);
+  cam.position.set(0,Math.sin(e)*d,Math.cos(e)*d).add(sph.center); cam.lookAt(sph.center);
+  r.render(scene,cam);
+  window.__png=r.domElement.toDataURL('image/png'); window.__done=true;
+},undefined,e=>{window.__err=String(e);window.__done=true;});
+</script></body></html>

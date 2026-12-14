@@ -29,7 +29,8 @@ Hedef platformlar: **Android → iOS → Web** (tek kod tabanı).
 | 2026-12-14 | 07-15 arası ekranlar tıklanabilir HTML ön izleme olarak tamamlandı; tasarım onaylandı. |
 | 2026-12-14 | İsim kesinleşti: **Akçe**. |
 | 2026-12-14 | Hesaplar hazır: Google Play geliştirici ve Meshy Pro var. Apple geliştirici hesabı iOS aşamasına bırakıldı. |
-| 2026-12-14 | 8 Meshy modeli üretildi (`assets/meshy/`, GLB, PBR, 4K doku). Sıradaki adım: tek tip stüdyo ışığıyla PNG çıktıları. |
+| 2026-12-14 | 8 Meshy modeli üretildi (`assets/meshy/`, GLB, PBR, 4K doku). |
+| 2026-12-14 | Modeller tek tip stüdyo ışığıyla PNG'ye çevrildi: `assets/images/illustrations/` (1x/2x/3x) ve `assets/app-icon/` (uygulama ikonu, adaptive icon, Play Store simgesi ve öne çıkan görsel). |
 
 ## Tasarım dosyası
 
