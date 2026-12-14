@@ -54,7 +54,12 @@ function Gate({ fontsReady }: { fontsReady: boolean }) {
       </View>
     );
   }
-  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: Colors.background }, animation: 'fade' }} />;
+  return (
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: Colors.background }, animation: 'fade' }}>
+      <Stack.Screen name="islem-ekle" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="hesap-ekle" options={{ animation: 'slide_from_right' }} />
+    </Stack>
+  );
 }
 
 const styles = StyleSheet.create({

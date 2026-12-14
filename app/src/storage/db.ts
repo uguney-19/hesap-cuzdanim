@@ -6,7 +6,7 @@ import { secureGet, secureSet } from './secure';
 
 const DB_NAME = 'akce.db';
 const KEY_NAME = 'akce.dbKey';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 export type OpenedDb = { db: SQLite.SQLiteDatabase; encrypted: boolean };
 
@@ -67,6 +67,22 @@ async function migrate(db: SQLite.SQLiteDatabase) {
       );
     `);
     version = 1;
+  }
+  if (version === 1) {
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS transactions (
+        id TEXT PRIMARY KEY NOT NULL,
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        kind TEXT NOT NULL CHECK (kind IN ('gider', 'gelir')),
+        amount_kurus INTEGER NOT NULL CHECK (amount_kurus > 0),
+        category TEXT NOT NULL,
+        note TEXT,
+        date TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      );
+      CREATE INDEX IF NOT EXISTS transactions_date ON transactions (date);
+    `);
+    version = 2;
   }
   await db.execAsync(`PRAGMA user_version = ${version}`);
 }

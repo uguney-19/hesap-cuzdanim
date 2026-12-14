@@ -57,7 +57,7 @@ export function Toggle({ value, onChange, label }: { value: boolean; onChange: (
     <Pressable
       accessibilityRole="switch"
       accessibilityLabel={label}
-      accessibilityState={{ checked: value }}
+      aria-checked={value}
       onPress={() => onChange(!value)}
       hitSlop={8}
       style={[toggle.track, { backgroundColor: value ? Colors.accent : Colors.line, justifyContent: value ? 'flex-end' : 'flex-start' }]}>
