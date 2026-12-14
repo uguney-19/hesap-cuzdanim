@@ -33,6 +33,7 @@ Hedef platformlar: **Android → iOS → Web** (tek kod tabanı).
 | 2026-12-14 | Modeller tek tip stüdyo ışığıyla PNG'ye çevrildi: `assets/images/illustrations/` (1x/2x/3x) ve `assets/app-icon/` (uygulama ikonu, adaptive icon, Play Store simgesi ve öne çıkan görsel). |
 | 2026-12-14 | Sikke için ilk Meshy dokusu kaldı (yeniden dokulama denemesinde yıldız siyaha döndü; kenar pürüzleri geometriden geliyor). |
 | 2026-12-14 | Görseller ön izlemeye eklendi: kilit ekranı, 3 tanıtım ekranı, 2 boş ekran (işlemler, ödeme takvimi) ve bütçe başarı ekranı. |
+| 2026-12-14 | Aşama 1 başladı: `app/` klasöründe Expo SDK 58 + Expo Router. İlk dilim: tanıtım, kilit kurulumu, ilk hesap, ana sayfa (veriler henüz bellekte). |
 
 ## Tasarım dosyası
 
@@ -54,8 +55,8 @@ Tıklanabilir ön izleme: [Akçe – Uygulama ekranları](https://claude.ai/arti
 
 | Aşama | İçerik | Durum |
 |---|---|---|
-| 0. Planlama ve tasarım | Rakip analizi, isim, MVP kapsamı, tasarım dili, Figma ekranları, Meshy denemeleri | 🟡 Devam ediyor |
-| 1. Android MVP | Hesaplar, kartlar, taksit, işlemler, bütçe, raporlar, güvenlik, yedekleme | ⚪ |
+| 0. Planlama ve tasarım | Rakip analizi, isim, MVP kapsamı, tasarım dili, Figma ekranları, Meshy görselleri | ✅ Tamam |
+| 1. Android MVP | Hesaplar, kartlar, taksit, işlemler, bütçe, raporlar, güvenlik, yedekleme | 🟡 Başladı ([app/](app/README.md)) |
 | 2. Premium | Yatırım takibi, canlı fiyatlar, enflasyon görünümü, abonelik, widget, canlı 3D | ⚪ |
 | 3. iOS | Aynı koddan iOS sürümü | ⚪ |
 | 4. Web | Web sürümü + bulut eşitleme | ⚪ |
