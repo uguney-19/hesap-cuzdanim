@@ -24,13 +24,15 @@ Hedef platformlar: **Android → iOS → Web** (tek kod tabanı).
 | 2026-12-14 | Gelir modeli: Freemium + abonelik (aylık/yıllık). Reklam yok veya çok sınırlı. |
 | 2026-12-14 | Çalışma adı **Akçe** (isim kontrolleri tamamlanınca kesinleşecek). |
 | 2026-12-14 | İlk 3 ekran Figma'da çizildi: Ana Sayfa, Hızlı İşlem Ekle, Kredi Kartı Detayı. |
+| 2026-12-14 | Tanıtım 1-3 ekranları çizildi. 07-15 arası ekranlar Figma ücretsiz plan sınırı (ayda 20 araç çağrısı) nedeniyle beklemede. |
 
 ## Tasarım dosyası
 
 Figma: [Akçe – Uygulama Ekranları](https://www.figma.com/design/IvefigYw82cllCUbBcy2Zz)
 
-- **Ekranlar** sayfası: 01 Ana Sayfa · 02 Hızlı İşlem Ekle · 03 Kredi Kartı Detayı
-- **Bileşenler** sayfası: 25 çizgi ikon, işlem satırı, kategori çipi, tuş, buton, bölüm başlığı, alt menü, durum çubuğu
+- **Ekranlar** sayfası: 01 Ana Sayfa · 02 Hızlı İşlem Ekle · 03 Kredi Kartı Detayı · 04-06 Tanıtım
+- Bekleyen ekranlar: 07 Kilit · 08 İlk Hesap · 09 İşlemler · 10 Hesaplar · 11 Taksitler · 12 Ödeme Takvimi · 13 Bütçe · 14 Raporlar · 15 Ayarlar
+- **Bileşenler** sayfası: 47 çizgi ikon, işlem satırı, kategori çipi, tuş, buton, bölüm başlığı, alt menü (4 sekme durumu), durum çubuğu, anahtar, sayfa başlığı, ayar satırı, bütçe satırı, form alanı, seçenek kartı, segment seçici
 - Renkler ve ölçüler Figma değişkeni olarak tanımlı (Akçe Renkler, Akçe Ölçüler); yazı stilleri Manrope.
 - Not: Ücretsiz Figma planı tek renk modu destekliyor. Şimdilik sadece koyu tema var, açık tema kodlama aşamasında eklenecek.
 
