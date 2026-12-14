@@ -1,7 +1,7 @@
 # 05 · Meshy Görsel Listesi
 
 > **Durum (2026-12-14):** 8 model üretildi ve `assets/meshy/` klasörüne kondu. Ayrıntılar: [assets/meshy/README.md](../assets/meshy/README.md).
-> PNG çıktıları hazır (yapılacaklar listesindeki 1-3. adımlar). Ekranlara yerleştirme (4. adım) bekliyor.
+> PNG çıktıları hazır ve tıklanabilir ön izlemeye yerleştirildi (yapılacaklar listesindeki 1-4. adımların hepsi tamam). Sikkenin yeniden dokulanması denendi, sonuç daha kötü çıktığı için ilk sürüm kaldı.
 >
 > | Klasör | İçerik |
 > |---|---|

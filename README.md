@@ -31,6 +31,8 @@ Hedef platformlar: **Android → iOS → Web** (tek kod tabanı).
 | 2026-12-14 | Hesaplar hazır: Google Play geliştirici ve Meshy Pro var. Apple geliştirici hesabı iOS aşamasına bırakıldı. |
 | 2026-12-14 | 8 Meshy modeli üretildi (`assets/meshy/`, GLB, PBR, 4K doku). |
 | 2026-12-14 | Modeller tek tip stüdyo ışığıyla PNG'ye çevrildi: `assets/images/illustrations/` (1x/2x/3x) ve `assets/app-icon/` (uygulama ikonu, adaptive icon, Play Store simgesi ve öne çıkan görsel). |
+| 2026-12-14 | Sikke için ilk Meshy dokusu kaldı (yeniden dokulama denemesinde yıldız siyaha döndü; kenar pürüzleri geometriden geliyor). |
+| 2026-12-14 | Görseller ön izlemeye eklendi: kilit ekranı, 3 tanıtım ekranı, 2 boş ekran (işlemler, ödeme takvimi) ve bütçe başarı ekranı. |
 
 ## Tasarım dosyası
 
@@ -44,7 +46,7 @@ Figma: [Akçe – Uygulama Ekranları](https://www.figma.com/design/IvefigYw82cl
 
 Tıklanabilir ön izleme: [Akçe – Uygulama ekranları](https://claude.ai/artifact/7gefhdirnYNuLgeM8pFown)
 
-- 01 Ana Sayfa · 07 Kilit Kurulumu · 08 İlk Hesap Ekleme · 09 İşlemler · 10 Hesaplar · 11 Taksitler · 12 Ödeme Takvimi · 13 Bütçe · 14 Raporlar · 15 Ayarlar
+- 01 Ana Sayfa · 04-06 Tanıtım · 07 Kilit Kurulumu · 08 İlk Hesap Ekleme · 09 İşlemler (+ boş hâli) · 10 Hesaplar · 11 Taksitler · 12 Ödeme Takvimi (+ boş hâli) · 13 Bütçe (+ bütçe tuttu) · 14 Raporlar · 15 Ayarlar
 - Alt menü, Planla sekmeleri ve geri tuşları ekranlar arasında gezdirir. PIN tuşları, filtre çipleri, taksit ve rapor grafikleri, takvim günleri ve ayar anahtarları çalışır.
 - Aynı renkler, Manrope yazı tipi ve örnek veriler (net değer 284.650,40 ₺, Aralık bütçesi 18.240 / 25.000 ₺, 6 ay taksit 53.500 ₺) kullanıldı.
 
