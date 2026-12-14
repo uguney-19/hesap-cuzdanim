@@ -121,6 +121,22 @@ npx expo start --dev-client
 
 `eas.json` profilleri: `development` (geliştirme APK'sı), `preview` (test APK'sı), `production` (Play Store için AAB).
 
+### Expo hesabı olmadan, yerelde test APK'sı
+
+JDK 17+ ve Android SDK (platform 37, build-tools 37.0.0, NDK 27.1.12297006, CMake 3.22.1) gerekir.
+
+```bash
+cd app
+npx expo prebuild --platform android --no-install   # android/ üretilir, repoya girmez (.gitignore)
+echo "sdk.dir=/opt/android-sdk" > android/local.properties
+cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+# → android/app/build/outputs/apk/release/app-release.apk
+```
+
+- `arm64-v8a` yalnızca 64 bit telefonlar içindir (son yıllardaki Android telefonların neredeyse hepsi); derleme süresini dörtte birine indirir.
+- Bu APK Expo şablonunun **hata ayıklama anahtarıyla** imzalanır: test içindir. Play Store sürümü başka anahtarla imzalanacağı için, mağazadan kurmadan önce bu test sürümünü kaldırmak gerekir (veriler de gider).
+- `prebuild` `package.json`'daki `android`/`ios` betiklerini değiştirir; geri al (`git checkout package.json`).
+
 ## Henüz olmayanlar
 
 - Arama/filtre, kullanıcı kategorileri.
