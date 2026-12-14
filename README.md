@@ -1,4 +1,4 @@
-# Akçe: Kişisel Finans Uygulaması (çalışma adı)
+# Akçe: Kişisel Finans Uygulaması
 
 Harcamaları, banka hesaplarını, kredi kartlarını, nakit ve yatırımları tek yerde takip eden uygulama.
 Hedef platformlar: **Android → iOS → Web** (tek kod tabanı).
@@ -11,6 +11,7 @@ Hedef platformlar: **Android → iOS → Web** (tek kod tabanı).
 | 02 | [İsim önerileri](docs/02-isim-onerileri.md) | Yeni marka adı adayları ve değerlendirme |
 | 03 | [İlk sürüm (MVP) kapsamı](docs/03-mvp-kapsami.md) | Özellikler, ekranlar, kullanıcı akışları, başarı ölçütleri |
 | 04 | [Tasarım dili](docs/04-tasarim-dili.md) | Renkler, yazı tipi, Meshy 3D görsel rehberi |
+| 05 | [Meshy görsel listesi](docs/05-meshy-gorselleri.md) | 8 görselin hazır tarifleri, Meshy ayarları, dosya adları |
 
 ## Alınan kararlar (karar günlüğü)
 
@@ -25,6 +26,9 @@ Hedef platformlar: **Android → iOS → Web** (tek kod tabanı).
 | 2026-12-14 | Çalışma adı **Akçe** (isim kontrolleri tamamlanınca kesinleşecek). |
 | 2026-12-14 | İlk 3 ekran Figma'da çizildi: Ana Sayfa, Hızlı İşlem Ekle, Kredi Kartı Detayı. |
 | 2026-12-14 | Tanıtım 1-3 ekranları çizildi. 07-15 arası ekranlar Figma ücretsiz plan sınırı (ayda 20 araç çağrısı) nedeniyle beklemede. |
+| 2026-12-14 | 07-15 arası ekranlar tıklanabilir HTML ön izleme olarak tamamlandı; tasarım onaylandı. |
+| 2026-12-14 | İsim kesinleşti: **Akçe**. |
+| 2026-12-14 | Hesaplar hazır: Google Play geliştirici ve Meshy Pro var. Apple geliştirici hesabı iOS aşamasına bırakıldı. |
 
 ## Tasarım dosyası
 
