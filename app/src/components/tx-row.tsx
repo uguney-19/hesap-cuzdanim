@@ -26,7 +26,7 @@ export function TxRow({ tx, accounts, forAccountId, onPress }: { tx: Transaction
   const sign = s > 0 ? '+' : s < 0 ? '−' : '';
   const color = s > 0 ? Colors.income : Colors.text;
   const kindWord = transfer ? 'transfer' : tx.kind === 'gelir' ? 'gelir' : 'gider';
-  const sub = [tx.note ? c.label : null, where, tx.installments > 1 ? `${tx.installments} taksit` : null].filter(Boolean).join(' · ');
+  const sub = [tx.note ? c.label : null, where, tx.installments > 1 ? `${tx.installments} taksit` : null, paidLabel(tx)].filter(Boolean).join(' · ');
 
   return (
     <Pressable
@@ -69,3 +69,10 @@ const styles = StyleSheet.create({
   emptyTitle: { fontFamily: Fonts.bold, fontSize: 20, lineHeight: 26, textAlign: 'center' },
   emptyText: { textAlign: 'center', maxWidth: 290 },
 });
+
+/** Uygulama dışında ödenmiş sayılan taksitler: "6 taksit ödendi", peşinde "ödendi". */
+function paidLabel(tx: Transaction): string | null {
+  const k = tx.paidInstallments ?? 0;
+  if (k <= 0) return null;
+  return tx.installments > 1 && k < tx.installments ? `${k} taksit ödendi` : 'ödendi';
+}

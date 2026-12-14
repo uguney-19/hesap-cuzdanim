@@ -24,7 +24,21 @@ export type LedgerTx = {
   createdAt: string;
   /** Taksit sayısı; 1 = peşin. Yalnızca kartla giderde 1'den büyük olur. */
   installments: number;
+  /**
+   * Yalnızca kartla giderde: uygulama dışında ödenmiş ilk taksit sayısı. Geçmiş tarihli harcama girilirken
+   * son ödeme günü geçmiş taksitler; her biri kendi son ödeme gününde ödenmiş sayılır. Boş = 0.
+   */
+  paidInstallments?: number;
 };
+
+/** Ödenmiş sayılan taksitlerin toplamı. Kuruş artığı ilk taksitte (bkz. `postings`). */
+export function paidKurus(t: LedgerTx): number {
+  if (t.kind !== 'gider') return 0;
+  const n = Math.max(1, t.installments ?? 1);
+  const k = Math.min(n, Math.max(0, t.paidInstallments ?? 0));
+  if (k === 0) return 0;
+  return t.amountKurus - Math.floor(t.amountKurus / n) * (n - k);
+}
 
 export type Balance = {
   /** Banka/nakit/altın: güncel bakiye. Kart: güncel borç (artı = borç). */
@@ -52,12 +66,15 @@ export const touchesAccount = (t: LedgerTx, accountId: string) => t.accountId ==
 export function balances(accounts: LedgerAccount[], txs: LedgerTx[]): Record<string, Balance> {
   const flow: Record<string, number> = {};
   const add = (id: string, v: number) => (flow[id] = (flow[id] ?? 0) + v);
+  const cards = new Set(accounts.filter((a) => a.type === 'kart').map((a) => a.id));
   for (const t of txs) {
     if (t.kind === 'transfer') {
       add(t.accountId, -t.amountKurus);
       if (t.toAccountId) add(t.toAccountId, t.amountKurus);
     } else {
       add(t.accountId, t.kind === 'gelir' ? t.amountKurus : -t.amountKurus);
+      // Uygulama dışında ödenmiş taksitler kart borcundan düşer (banka bakiyesi zaten güncel girildi).
+      if (cards.has(t.accountId)) add(t.accountId, paidKurus(t));
     }
   }
   const out: Record<string, Balance> = {};

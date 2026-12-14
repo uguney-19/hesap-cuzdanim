@@ -47,6 +47,7 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 - **Bugün hangi kartla?** Bugünkü harcamanın son ödemesi en geç hangi kartta geliyorsa o.
 - **Tekrar:** yeni gider/gelirde "Tekrarla" → her ay aynı gün (`src/lib/recurring.ts`). Vakti gelen tekrarlar kilit açılınca otomatik işleme dönüşür; her kural tek veritabanı işleminde, aynı ay iki kez yazılmaz. Uzun aradan sonra en çok 24 ay geriye yazılır. Gelecek tekrarlar Planla takviminde (altın nokta) ve 7 gün içindekiler ana sayfada görünür.
 - **Taksit:** kartla giderde "Peşin" düğmesinden 2-24 taksit. Tutarın tamamı limitten hemen düşer; her ay bir taksit ekstreye girer (kuruş artığı ilk taksitte). Taksit yükü, kartın günleri varsa ödeneceği aya, yoksa taksit ayına göre sayılır.
+- **Geçmiş tarihli kart harcaması:** son ödeme günü bugünden önce kalan taksitler (peşinde harcamanın kendisi) uygulama dışında ödenmiş sayılır; formda "Geçmiş taksitler ödendi" anahtarı çıkar, varsayılanı açık. Ödenmiş taksitler son ödeme gününde karta yapılmış ödeme gibi işlenir: kart borcundan, kullanılabilir limitten, ekstre ve hatırlatma tutarından düşer. Banka bakiyesine dokunmaz (açılış bakiyesi zaten bugünkü). Bütçe ve raporlar değişmez: harcama o aylarda yapıldı. Sayı kayıtta durur (`paid_installments`); düzenlemede tarih, taksit ya da kart değişirse bugüne göre yeniden hesaplanır. Ödemeleri transfer olarak ayrıca girdiysen anahtarı kapat, yoksa iki kez düşülür. Kartın günleri yoksa taksit ayının sonu son ödeme sayılır.
 
 ### Bütçe (`src/lib/budget.ts`)
 
@@ -99,7 +100,7 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 
 | Ne | Nerede | Nasıl |
 |---|---|---|
-| Hesaplar ve işlemler | `akce.db` (SQLite) | **SQLCipher** ile şifreli. Tutarlar kuruş cinsinden tam sayı. Şema sürümü `PRAGMA user_version` ile (şu an 8: v3 transfer için `to_account_id`, v4 kartta `statement_day` ve `due_day`, v5 işlemde `installments`, v6 `recurring` tablosu, v7 `budgets` tablosu, v8 `settings` tablosu). Geçişler tek işlemde yapılır, yarım kalmaz. Yabancı anahtarlar açık. |
+| Hesaplar ve işlemler | `akce.db` (SQLite) | **SQLCipher** ile şifreli. Tutarlar kuruş cinsinden tam sayı. Şema sürümü `PRAGMA user_version` ile (şu an 9: v3 transfer için `to_account_id`, v4 kartta `statement_day` ve `due_day`, v5 işlemde `installments`, v6 `recurring` tablosu, v7 `budgets` tablosu, v8 `settings` tablosu, v9 işlemde `paid_installments`). Geçişler tek işlemde yapılır, yarım kalmaz. Yabancı anahtarlar açık. |
 | Veritabanı anahtarı | Güvenli kasa (Android Keystore) | İlk açılışta rastgele 256 bit; yalnızca bu cihazda, cihaz kilidi açıkken okunur. |
 | PIN | Güvenli kasa | Düz metin değil, tuzlanmış SHA-256 özeti. |
 | Yanlış PIN | Güvenli kasa | 5 yanlıştan sonra 30 sn bekleme, her yeni yanlışta iki katı (en çok 15 dk). Uygulamayı kapatıp açmak sayacı sıfırlamaz. |

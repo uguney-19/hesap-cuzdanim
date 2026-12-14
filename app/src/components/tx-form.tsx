@@ -5,9 +5,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { MonthCalendar } from '@/components/month-calendar';
-import { AppText, Button } from '@/components/ui';
+import { AppText, Button, Toggle } from '@/components/ui';
 import { categoriesOf, categoryById } from '@/constants/categories';
 import { Colors, Fonts, Radius } from '@/constants/theme';
+import { overdueInstallments } from '@/lib/card';
 import {
   amountTextToKurus,
   dayLabel,
@@ -77,6 +78,8 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
   const [note, setNote] = useState(editing?.note ?? '');
   const [installments, setInstallments] = useState(editing?.installments ?? 1);
   const [repeat, setRepeat] = useState(false);
+  // Geçmiş tarihli kart harcaması: son ödeme günü geçmiş taksitler uygulama dışında ödenmiş sayılır (varsayılan açık).
+  const [paidOn, setPaidOn] = useState(editing ? (editing.paidInstallments ?? 0) > 0 : true);
   const [panel, setPanel] = useState<Panel>('tuslar');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -95,6 +98,12 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
   const canInstall = kind === 'gider' && accounts.find((a) => a.id === accountId)?.type === 'kart';
   const effInstallments = canInstall ? installments : 1;
   const installmentText = (n: number) => (n === 1 ? 'Peşin' : `${n} taksit`);
+  const card = canInstall ? accounts.find((a) => a.id === accountId) : undefined;
+  const overdue = card ? overdueInstallments(card, date, effInstallments, today) : 0;
+  // Düzenlemede tarih/taksit/kart aynı kaldıysa kayıttaki sayı korunur (o gün geçmiş olanlar); değiştiyse bugüne göre yeniden.
+  const sameShape = !!editing && editing.date === date && editing.installments === effInstallments && editing.accountId === accountId;
+  const paidTitle = effInstallments === 1 ? 'Bu harcama ödendi' : overdue === effInstallments ? 'Tüm taksitler ödendi' : 'Geçmiş taksitler ödendi';
+  const paidInstallments = overdue === 0 || !paidOn ? 0 : sameShape && (editing!.paidInstallments ?? 0) > 0 ? editing!.paidInstallments! : overdue;
   // Tekrar: yalnızca yeni gider/gelirde (taksitli harcama tekrarlanmaz). Kurallar Planla'dan yönetilir.
   const canRepeat = !editing && kind !== 'transfer' && effInstallments === 1;
   const canSave =
@@ -122,6 +131,7 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
       note: note.trim() || null,
       date,
       installments: effInstallments,
+      paidInstallments: transfer ? 0 : paidInstallments,
     };
     if (editing) await updateTransaction({ ...editing, ...data });
     else await addTransaction(data, { repeatMonthly: canRepeat && repeat });
@@ -206,6 +216,22 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
               </Pressable>
             )}
           </View>
+
+          {overdue > 0 && (
+            <View style={styles.paidRow}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <AppText style={styles.paidTitle}>{paidTitle}</AppText>
+                <AppText style={styles.paidSub}>
+                  {paidOn
+                    ? effInstallments === 1
+                      ? 'Son ödeme günü geçti; kart borcuna eklenmez.'
+                      : `Son ödeme günü geçmiş ${paidInstallments} taksit kart borcuna eklenmez.`
+                    : 'Borçta kalır. Ödemeleri transfer olarak girdiysen kapalı bırak.'}
+                </AppText>
+              </View>
+              <Toggle value={paidOn} onChange={setPaidOn} label={paidTitle} />
+            </View>
+          )}
 
           {transfer ? (
             accounts.length < 2 ? (
@@ -398,6 +424,9 @@ const styles = StyleSheet.create({
   panel: { paddingHorizontal: 20, gap: 8 },
   installGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   installItem: { width: 58, height: 44, borderRadius: 12, borderWidth: 1, borderColor: Colors.line, backgroundColor: Colors.surface1, alignItems: 'center', justifyContent: 'center' },
+  paidRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14, borderRadius: Radius.card, backgroundColor: Colors.surface1 },
+  paidTitle: { fontFamily: Fonts.semibold, fontSize: 15 },
+  paidSub: { fontSize: 12, lineHeight: 17, color: Colors.textSecondary },
   perInstall: { textAlign: 'center', marginTop: -8, fontSize: 14, color: Colors.textSecondary, fontVariant: ['tabular-nums'] },
   noteInput: { height: 50, paddingHorizontal: 14, borderRadius: Radius.button, backgroundColor: Colors.surface1, borderWidth: 1, borderColor: Colors.accent, color: Colors.text, fontFamily: Fonts.regular, fontSize: 16 },
   footer: { paddingHorizontal: 20, paddingTop: 6, paddingBottom: 8 },

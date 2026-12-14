@@ -6,7 +6,7 @@ import { secureDelete, secureGet, secureSet } from './secure';
 
 const DB_NAME = 'akce.db';
 const KEY_NAME = 'akce.dbKey';
-const DB_VERSION = 8;
+const DB_VERSION = 9;
 
 export type OpenedDb = { db: SQLite.SQLiteDatabase; encrypted: boolean };
 
@@ -192,6 +192,16 @@ async function migrate(db: SQLite.SQLiteDatabase) {
       COMMIT;
     `);
     version = 8;
+  }
+  if (version === 8) {
+    // v9: geçmiş tarihli kart harcamasında uygulama dışında ödenmiş ilk taksit sayısı.
+    await db.execAsync(`
+      BEGIN;
+      ALTER TABLE transactions ADD COLUMN paid_installments INTEGER NOT NULL DEFAULT 0 CHECK (paid_installments BETWEEN 0 AND 36);
+      PRAGMA user_version = 9;
+      COMMIT;
+    `);
+    version = 9;
   }
   await db.execAsync(`PRAGMA user_version = ${version}`);
 }

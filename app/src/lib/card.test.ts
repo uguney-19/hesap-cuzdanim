@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import * as C from './card.ts';
-import type { LedgerTx } from './ledger.ts';
+import { balances, paidKurus, type LedgerTx } from './ledger.ts';
 
 const tx = (id: string, accountId: string, kind: LedgerTx['kind'], amountKurus: number, date: string, toAccountId: string | null = null): LedgerTx =>
   ({ id, accountId, toAccountId, kind, amountKurus, category: kind === 'transfer' ? 'transfer' : 'x', date, createdAt: date + 'T10:00:00Z', installments: 1 });
@@ -119,4 +119,46 @@ test('installment load by payment month and active list', () => {
   assert.deepEqual(load[1].byCard, { k: 1_000_00, w: 1_000_00 });
   const act = C.activeInstallments(cards, txs, '2026-12-14');
   assert.deepEqual(act.map((a) => [a.txId, a.posted, a.total, a.remainingKurus]), [['i', 1, 6, 5_000_00], ['j', 1, 3, 2_000_00]]);
+});
+
+test('back-dated purchase: installments past their due date count as paid', () => {
+  const t: LedgerTx = { ...tx('g', 'k', 'gider', 12_000_00, '2026-06-10'), installments: 12 };
+  // 06-10 → 28 Haz kesim → 7 Tem son ödeme … 11-10 → 7 Ara (geçti); 12-10 → 7 Oca 2027 (gelmedi).
+  assert.equal(C.overdueInstallments(card, t.date, 12, '2026-12-14'), 6);
+  assert.equal(C.overdueInstallments(card, t.date, 12, '2026-12-07'), 5); // son ödeme günü henüz geçmedi
+  assert.equal(C.overdueInstallments(card, '2026-12-10', 1, '2026-12-14'), 0);
+
+  const accounts = [{ id: 'k', type: 'kart' as const, openingKurus: card.openingKurus }];
+  assert.equal(balances(accounts, [t]).k.kurus, 12_000_00); // eski davranış: hepsi borçta
+  const paid = { ...t, paidInstallments: 6 };
+  assert.equal(balances(accounts, [paid]).k.kurus, 6_000_00);
+  assert.equal(balances(accounts, [paid]).k.availableKurus, 44_000_00);
+
+  // Ekstre: geçmiş taksitler ödenmiş; sıradaki ödeme yalnız Aralık taksiti.
+  const cyc = C.cardCycle(card, [paid], '2026-12-14')!;
+  assert.deepEqual([cyc.upcoming.statement, cyc.upcoming.dueDate, cyc.upcoming.amountKurus], ['2026-12-28', '2027-01-07', 1_000_00]);
+  assert.equal(C.cardCycle(card, [t], '2026-12-14')!.upcoming.amountKurus, 7_000_00);
+
+  // Kesilmiş, son ödemesi gelmemiş ekstre: o ayın taksiti hâlâ ödenecek.
+  const early = { ...t, paidInstallments: 5 };
+  const c2 = C.cardCycle(card, [early], '2026-12-03')!;
+  assert.deepEqual([c2.upcoming.statement, c2.upcoming.amountKurus, c2.upcoming.final], ['2026-11-28', 1_000_00, true]);
+
+  // Taksit listesi ve gelecek yük değişmez.
+  assert.equal(C.futureInstallmentsKurus(card, [paid], '2026-12-14'), 5_000_00);
+});
+
+test('paid share keeps the remainder on the first installment; cards without days use month end', () => {
+  const t: LedgerTx = { ...tx('g', 'k', 'gider', 12_500_00, '2026-06-10'), installments: 12 };
+  assert.equal(paidKurus({ ...t, paidInstallments: 1 }), 1_041_74);
+  assert.equal(paidKurus({ ...t, paidInstallments: 12 }), 12_500_00);
+  assert.equal(paidKurus({ ...t, paidInstallments: 99 }), 12_500_00);
+  assert.equal(paidKurus({ ...t, kind: 'gelir', paidInstallments: 3 }), 0);
+  const plain = { statementDay: null, dueDay: null };
+  assert.equal(C.payDateFor(plain, '2026-11-15'), '2026-11-30');
+  assert.equal(C.overdueInstallments(plain, '2026-10-15', 3, '2026-12-14'), 2);
+  assert.equal(C.overdueInstallments(card, '2026-10-01', 1, '2026-12-14'), 1);
+  // Banka hesabındaki giderde alan yok sayılır.
+  const bank = [{ id: 'b', type: 'banka' as const, openingKurus: 1_000_00 }];
+  assert.equal(balances(bank, [{ ...tx('x', 'b', 'gider', 100_00, '2026-10-01'), paidInstallments: 1 }]).b.kurus, 900_00);
 });

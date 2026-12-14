@@ -4,6 +4,8 @@
  */
 import { localDate, signedFor, type LedgerTx } from './ledger.ts';
 
+type CardDays = { id?: string; statementDay: number | null; dueDay: number | null };
+
 export type CardInfo = { id: string; openingKurus: number; statementDay: number | null; dueDay: number | null };
 
 const p2 = (n: number) => String(n).padStart(2, '0');
@@ -66,21 +68,50 @@ export function postings(t: LedgerTx): { date: string; amountKurus: number }[] {
   return Array.from({ length: n }, (_, i) => ({ date: addMonths(t.date, i), amountKurus: i === 0 ? first : base }));
 }
 
-function debtThrough(txs: LedgerTx[], cardId: string, until: string): number {
+/**
+ * Kalemin ödeneceği gün: kartın günleri varsa o kalemin girdiği ekstrenin son ödeme günü,
+ * yoksa kalemin ayının son günü.
+ */
+export function payDateFor(card: CardDays, date: string): string {
+  if (card.statementDay && card.dueDay) return dueDateFor(statementCovering(card.statementDay, date), card.dueDay);
+  const [y, m] = parts(date);
+  return dateInMonth(y, m, 31);
+}
+
+/** `today` itibarıyla son ödeme günü geçmiş kalem sayısı: geçmiş tarihli harcamada uygulama dışında ödenmiş olanlar. */
+export function overdueInstallments(card: CardDays, date: string, installments: number, today = localDate()): number {
+  const n = Math.max(1, installments);
+  let k = 0;
+  while (k < n && payDateFor(card, addMonths(date, k)) < today) k++;
+  return k;
+}
+
+/** Uygulama dışında ödenmiş sayılan taksitler; her biri son ödeme gününde karta yapılmış ödeme gibi. */
+function paidPostings(t: LedgerTx, card: CardInfo): { date: string; amountKurus: number }[] {
+  const k = t.kind === 'gider' && t.accountId === card.id ? (t.paidInstallments ?? 0) : 0;
+  if (k <= 0) return [];
+  return postings(t)
+    .slice(0, k)
+    .map((p) => ({ date: payDateFor(card, p.date), amountKurus: p.amountKurus }));
+}
+
+function debtThrough(txs: LedgerTx[], card: CardInfo, until: string): number {
   let s = 0;
   for (const t of txs) {
-    const d = debtDelta(t, cardId);
+    const d = debtDelta(t, card.id);
     if (d === 0) continue;
     for (const p of postings(t)) if (p.date <= until) s += Math.sign(d) * p.amountKurus;
+    for (const p of paidPostings(t, card)) if (p.date <= until) s -= p.amountKurus;
   }
   return s;
 }
 
-function creditsBetween(txs: LedgerTx[], cardId: string, after: string, until: string): number {
+function creditsBetween(txs: LedgerTx[], card: CardInfo, after: string, until: string): number {
   let s = 0;
   for (const t of txs) {
-    const d = debtDelta(t, cardId);
+    const d = debtDelta(t, card.id);
     if (d < 0 && t.date > after && t.date <= until) s += -d;
+    for (const p of paidPostings(t, card)) if (p.date > after && p.date <= until) s += p.amountKurus;
   }
   return s;
 }
@@ -114,7 +145,7 @@ export function cardCycle(card: CardInfo, txs: LedgerTx[], today = localDate()):
   const S = lastClosedStatement(card.statementDay, today);
   const N = statementCovering(card.statementDay, today);
   const dueS = dueDateFor(S, card.dueDay);
-  const remainingS = Math.max(0, debtThrough(txs, card.id, S) - creditsBetween(txs, card.id, S, today));
+  const remainingS = Math.max(0, debtThrough(txs, card, S) - creditsBetween(txs, card, S, today));
 
   let periodSpend = 0;
   for (const t of txs) {
@@ -125,7 +156,7 @@ export function cardCycle(card: CardInfo, txs: LedgerTx[], today = localDate()):
   const upcoming =
     today <= dueS && remainingS > 0
       ? { statement: S, dueDate: dueS, amountKurus: remainingS, final: true }
-      : { statement: N, dueDate: dueDateFor(N, card.dueDay), amountKurus: Math.max(0, debtThrough(txs, card.id, N)), final: false };
+      : { statement: N, dueDate: dueDateFor(N, card.dueDay), amountKurus: Math.max(0, debtThrough(txs, card, N)), final: false };
 
   return {
     lastStatement: S,
@@ -176,7 +207,7 @@ export function cardEvents(cards: CardInfo[], txs: LedgerTx[], month: string, to
         final = cycle.upcoming.final;
       } else if (S < today) {
         // Geçmiş ekstre: o gün ne kadar borç kesildi (kayıt amaçlı).
-        amount = Math.max(0, debtThrough(txs, c.id, S));
+        amount = Math.max(0, debtThrough(txs, c, S));
         final = true;
       }
       out.push({ date: due, kind: 'son-odeme', accountId: c.id, amountKurus: amount, final });
