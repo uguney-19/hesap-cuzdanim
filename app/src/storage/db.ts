@@ -6,7 +6,7 @@ import { secureDelete, secureGet, secureSet } from './secure';
 
 const DB_NAME = 'akce.db';
 const KEY_NAME = 'akce.dbKey';
-const DB_VERSION = 9;
+export const DB_VERSION = 9;
 
 export type OpenedDb = { db: SQLite.SQLiteDatabase; encrypted: boolean };
 

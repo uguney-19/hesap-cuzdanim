@@ -32,3 +32,14 @@ export async function saveSetting(db: SQLiteDatabase, key: keyof Settings, value
     value ? '1' : '0',
   );
 }
+
+/** Açık/kapalı olmayan küçük kayıtlar (son yedek zamanı gibi); aynı tabloda. */
+export type MetaKey = 'lastBackupAt';
+
+export async function loadMeta(db: SQLiteDatabase, key: MetaKey): Promise<string | null> {
+  return (await db.getFirstAsync<{ value: string }>('SELECT value FROM settings WHERE key = ?', key))?.value ?? null;
+}
+
+export async function saveMeta(db: SQLiteDatabase, key: MetaKey, value: string): Promise<void> {
+  await db.runAsync('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, value);
+}

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { AppState as RNAppState, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { backupDateText } from '@/components/backup-parts';
 import { RequireUnlocked } from '@/components/guards';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { AppText, Toggle } from '@/components/ui';
@@ -21,10 +22,10 @@ export default function AyarlarScreen() {
 }
 
 /**
- * Ayarlar (tasarım 15). Yalnızca çalışan ayarlar var; dışa aktarma ve yedek kendi dilimleriyle gelecek.
+ * Ayarlar (tasarım 15). Yalnızca çalışan ayarlar var.
  */
 function Settings() {
-  const { settings, setHideAmounts, updateSetting, biometric, biometricSupported, setBiometricEnabled } = useAppState();
+  const { settings, setHideAmounts, updateSetting, biometric, biometricSupported, setBiometricEnabled, lastBackupAt } = useAppState();
   const [bioError, setBioError] = useState('');
   const [perm, setPerm] = useState<{ status: Permission; canAskAgain: boolean } | null>(null);
 
@@ -119,6 +120,12 @@ function Settings() {
         </Section>
 
         <Section label="VERİLER">
+          <NavRow
+            title="Şifreli yedek al"
+            sub={lastBackupAt ? `Son yedek: ${backupDateText(lastBackupAt)}` : 'Henüz yedek yok. Telefon kaybolursa verilerin de gider.'}
+            onPress={() => router.push('/yedek-al')}
+          />
+          <NavRow title="Yedekten geri yükle" sub="Bir .akce dosyasından" onPress={() => router.push('/yedek-yukle')} />
           <NavRow
             title="Tüm verilerimi sil"
             sub="Hesaplar, işlemler, bütçe ve PIN silinir. Geri alınamaz."

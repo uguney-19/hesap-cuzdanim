@@ -222,6 +222,7 @@ export function AccountForm({ mode, account }: { mode: 'onboarding' | 'add' | 'e
             }}
           />
           {onboarding && <Button kind="ghost" title="Şimdilik atla" onPress={done} />}
+          {onboarding && <Button kind="ghost" title="Yedeğim var, geri yükle" onPress={() => router.push('/yedek-yukle')} />}
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>

@@ -11,9 +11,11 @@ import { localDate, monthKey } from '@/lib/ledger';
 import { budgetAlerts, planReminders } from '@/lib/reminders';
 import { categoryById } from '@/constants/categories';
 import { cancelAll as cancelAllNotifications, notifyNow, syncReminders } from '@/notify/notify';
-import { openDb, wipeDb } from '@/storage/db';
+import { DB_VERSION, openDb, wipeDb } from '@/storage/db';
+import { dumpDb, restoreDb } from '@/storage/backup';
+import type { BackupPayload } from '@/lib/backup';
 import { clearPin, getBiometricPref, hasPin, resetFailures, savePin, setBiometricPref, verifyPin, type VerifyResult } from '@/storage/pin';
-import { DEFAULT_SETTINGS, loadSettings, saveSetting, type Settings } from '@/storage/settings';
+import { DEFAULT_SETTINGS, loadMeta, loadSettings, saveMeta, saveSetting, type Settings } from '@/storage/settings';
 
 export type { Account, AccountType } from '@/storage/accounts';
 export type { Transaction } from '@/storage/transactions';
@@ -60,6 +62,15 @@ type Ctx = {
   changePin: (pin: string) => Promise<void>;
   /** Bütün verileri, anahtarı ve PIN'i siler; uygulama ilk açılış hâline döner. Geri alınamaz. */
   wipeAll: () => Promise<void>;
+  /** Son şifreli yedeğin zamanı (ISO); hiç alınmadıysa null. */
+  lastBackupAt: string | null;
+  /** Yedeklenecek bütün satırlar. Şifreleme ekranda yapılır. */
+  backupPayload: () => Promise<BackupPayload>;
+  markBackedUp: (at: string) => Promise<void>;
+  /** Geri yüklenebilecek en yeni şema sürümü. */
+  schemaVersion: number;
+  /** Bu cihazdaki verileri yedektekiyle değiştirir (tek işlemde) ve yeniden yükler. PIN değişmez. */
+  restoreBackup: (p: BackupPayload) => Promise<void>;
 };
 
 const AppStateContext = createContext<Ctx | null>(null);
@@ -76,6 +87,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [biometricSupported, setBiometricSupported] = useState(false);
+  const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
   const backgroundAt = useRef<number | null>(null);
 
   useEffect(() => {
@@ -145,6 +157,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setRecurring(await listRecurring(db));
     setBudgets(await listBudgets(db));
     setSettings(await loadSettings(db));
+    setLastBackupAt(await loadMeta(db, 'lastBackupAt'));
   }, [db]);
 
   const value: Ctx = {
@@ -280,11 +293,30 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       setBudgets([]);
       setSettings(DEFAULT_SETTINGS);
       setBiometric(false);
+      setLastBackupAt(null);
       // Yeni, boş ve yeni anahtarla şifreli veritabanı.
       const opened = await openDb();
       setDb(opened.db);
       setEncrypted(opened.encrypted);
       setStatus('new');
+    },
+    lastBackupAt,
+    backupPayload: async () => {
+      if (!db) throw new Error('Veritabanı açık değil.');
+      return dumpDb(db);
+    },
+    markBackedUp: async (at) => {
+      if (!db) return;
+      await saveMeta(db, 'lastBackupAt', at);
+      setLastBackupAt(at);
+    },
+    schemaVersion: DB_VERSION,
+    restoreBackup: async (p) => {
+      if (!db) throw new Error('Veritabanı açık değil.');
+      await restoreDb(db, p);
+      // Geri yüklenen veri, yedeğin alındığı an itibarıyla yedekli.
+      await saveMeta(db, 'lastBackupAt', p.createdAt);
+      await loadData();
     },
   };
 

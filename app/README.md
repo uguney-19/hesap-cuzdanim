@@ -34,6 +34,8 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 | Raporlar | `src/app/raporlar.tsx` | Ana sayfadaki ay kartından açılır. 6 aylık gider trendi (çubuğa dokununca o ay), kategori dağılımı, gelir-gider dengesi, önümüzdeki 6 ayın taksiti. Her kartın altında tek cümlelik içgörü |
 | Ayarlar | `src/app/ayarlar.tsx` | Ana sayfadaki dişli simgesinden. PIN'i değiştir, parmak iziyle aç (cihazda varsa; açarken parmak izi doğrulanır), tutarları gizle, bildirimler (4 ayrı anahtar, izin yoksa "Bildirimlere izin ver"), tüm verilerimi sil |
 | PIN değiştir | `src/app/pin-degistir.tsx` | Mevcut PIN → yeni PIN → tekrar. Yanlış deneme sayacı ve bekleme süresi kilit ekranıyla ortak |
+| Şifreli yedek | `src/app/yedek-al.tsx` | Ayarlar → Veriler. Yedek parolası (en az 8 karakter, iki kez) → `Akce-yedek-YYYY-AA-GG.akce` → paylaşım sayfası (Drive, Dosyalar, e-posta). Ayarlarda "Son yedek" tarihi |
+| Yedekten geri yükle | `src/app/yedek-yukle.tsx` | Ayarlardan ve ilk kurulumdaki hesap ekranından ("Yedeğim var, geri yükle"). Dosya seç → parola → özet (tarih, hesap/işlem sayısı) ve uyarı → tek işlemde değiştirir. PIN değişmez |
 | Verileri sil | `src/app/verileri-sil.tsx` | Ayarlardan ve kilit ekranındaki "PIN'imi unuttum"dan. "SİL" yazınca veritabanı dosyası, anahtarı ve PIN silinir, uygulama tanıtıma döner |
 | Bütçe düzenle | `src/app/butce.tsx` | Her gider kategorisine aylık limit; "Öneri · geçen ay" ipucu, boşları son 3 ayın ortalamasıyla doldurma, aylık toplam |
 | Düzenli işlem | `src/app/duzenli/[id].tsx` | Tekrar kuralının tutarı, günü, hesabı; "Tekrarı durdur" (eklenmiş işlemler kalır) |
@@ -76,6 +78,14 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 - Plan kilit açıkken veri ya da ayar değişince baştan kurulur (eskiler silinir). Saatler yaklaşık (Android "best effort"; tam saat izni istenmez).
 - "Tutarları gizle" açıksa bildirim metninde tutar yazılmaz (kilit ekranında görünür).
 - Bildirim simgesi `assets/images/notification-icon.png` (beyaz, saydam zemin; `app.json` eklentisinde).
+
+### Şifreli yedek (`src/lib/backup.ts`, `src/storage/backup.ts`, `src/backup/`)
+
+- Dosya JSON metni: `{format: 'akce-yedek', v: 1, kdf: {scrypt, N, r, p, salt}, cipher: 'aes-256-gcm', nonce, data}`. İçerik (`accounts`, `transactions`, `recurring`, `budgets`, `settings` tablolarının satırları ve şema sürümü) AES-256-GCM ile şifreli; anahtar yedek parolasından scrypt ile (N=2^16, r=8, p=1; 64 MiB) türetilir. Başlık şifrelemeye ek veri olarak bağlı: maliyeti düşürmek ya da veriyi değiştirmek çözmeyi bozar.
+- Parola PIN değildir (4 hane dışarı çıkan dosya için zayıf) ve hiçbir yerde saklanmaz: unutulursa yedek açılamaz. PIN ve veritabanı anahtarı yedekte yok.
+- Kütüphane: `@noble/hashes` (scrypt), `@noble/ciphers` (AES-GCM); saf JS, telefonda, web'de ve testte aynı kod. Tuz ve nonce `expo-crypto` ile.
+- Geri yükleme tek SQLite işleminde: önce silinir, sonra yazılır; bir satır bile yazılamazsa hiçbir şey değişmez. Yalnızca tabloda olan sütunlar yazılır, eski şemalı yedekte olmayan sütun varsayılanını alır; daha yeni şemalı yedek reddedilir ("uygulamayı güncelle").
+- Dosya `expo-file-system` ile önbelleğe yazılır, `expo-sharing` ile paylaşılır; seçme `expo-document-picker`. Web ön izlemesinde indirme olur.
 
 ### Tutarları gizle
 
@@ -141,4 +151,5 @@ cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
 ## Henüz olmayanlar
 
 - Arama/filtre, kullanıcı kategorileri.
-- Şifreli yedek dosyası dışa/içe aktarma.
+- CSV/Excel dışa aktarma.
+- Otomatik yedek hatırlatması.
