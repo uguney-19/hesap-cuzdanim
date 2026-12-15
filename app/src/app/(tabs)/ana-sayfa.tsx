@@ -6,7 +6,7 @@ import { EmptyState, TxRow } from '@/components/tx-row';
 import { AppText } from '@/components/ui';
 import { Colors, Fonts, Radius } from '@/constants/theme';
 import { IconPaths, LineIcon } from '@/components/line-icon';
-import { categoryById } from '@/constants/categories';
+import { useCategories } from '@/hooks/use-categories';
 import { nextDate } from '@/lib/recurring';
 import { summarize, type BudgetState } from '@/lib/budget';
 import { bestCardToday, cardCycle, daysBetween, relativeDays } from '@/lib/card';
@@ -20,6 +20,7 @@ const openBudget = () => router.push({ pathname: '/planla', params: { gorunum: '
 const whenText = (days: number) => (days === 0 ? 'Bugün' : days === 1 ? 'Yarın' : `${days} gün sonra`);
 
 export default function AnaSayfa() {
+  const { categoryById } = useCategories();
   const { formatTL, tl } = useMoney();
   const { accounts, transactions, recurring, budgets, encrypted, settings, setHideAmounts } = useAppState();
   const month = monthKey(localDate());

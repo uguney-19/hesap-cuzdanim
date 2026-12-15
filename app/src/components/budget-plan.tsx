@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { EmptyState } from '@/components/tx-row';
 import { AppText, Button } from '@/components/ui';
-import { categoryById } from '@/constants/categories';
+import { useCategories } from '@/hooks/use-categories';
 import { Colors, Fonts, Radius } from '@/constants/theme';
 import { budgetInsight, suggestBudgets, summarize, type BudgetState } from '@/lib/budget';
 import { localDate, monthKey, monthLabel, shiftMonth } from '@/lib/ledger';
@@ -20,6 +20,7 @@ const STATE_COLOR: Record<BudgetState, string> = { rahat: Colors.accent, yaklast
  * Taksitli harcamalar her ay kendi payı kadar sayılır (`src/lib/budget.ts`).
  */
 export function BudgetPlan() {
+  const { categoryById } = useCategories();
   const { tl, kurus } = useMoney();
   const { budgets, transactions, saveBudgets } = useAppState();
   const today = localDate();

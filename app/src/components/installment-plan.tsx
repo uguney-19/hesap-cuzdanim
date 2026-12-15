@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { EmptyState } from '@/components/tx-row';
 import { AppText } from '@/components/ui';
-import { categoryById } from '@/constants/categories';
+import { useCategories } from '@/hooks/use-categories';
 import { Colors, Fonts, Radius } from '@/constants/theme';
 import { activeInstallments, installmentLoad } from '@/lib/card';
 import { localDate, monthLabel, monthLocative, monthName } from '@/lib/ledger';
@@ -20,6 +20,7 @@ const SHORT = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 
  * Tek seri, tek renk. Seçili ayın değeri üstteki cümlede, kart kart dökümü altta metin olarak (renk tek başına anlam taşımaz).
  */
 export function InstallmentPlan() {
+  const { categoryById } = useCategories();
   const { formatTL } = useMoney();
   const { accounts, transactions } = useAppState();
   const today = localDate();

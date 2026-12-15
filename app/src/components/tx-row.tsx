@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { AppText } from '@/components/ui';
-import { categoryById } from '@/constants/categories';
+import { useCategories } from '@/hooks/use-categories';
 import { Colors, Fonts } from '@/constants/theme';
 import { useMoney } from '@/hooks/use-money';
 import { signedFor } from '@/lib/ledger';
@@ -14,6 +14,7 @@ import type { Account, Transaction } from '@/state/app-state';
  * `forAccountId` verilirse tutar o hesabın gözünden gösterilir (transfer o hesaba giriyorsa +).
  */
 export function TxRow({ tx, accounts, forAccountId, onPress }: { tx: Transaction; accounts: Account[]; forAccountId?: string; onPress?: () => void }) {
+  const { categoryById } = useCategories();
   const { formatTL } = useMoney();
   const name = (id: string | null) => accounts.find((a) => a.id === id)?.name ?? 'Silinmiş hesap';
   const transfer = tx.kind === 'transfer';

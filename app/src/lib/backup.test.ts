@@ -26,6 +26,7 @@ const payload: B.BackupPayload = {
         paid_installments: 6,
       },
     ],
+    categories: [{ id: 'k-1', kind: 'gider', label: 'Kedi', icon: 'M0 0', archived: 0, created_at: '2026-12-01T00:00:00Z' }],
     recurring: [],
     budgets: [{ category: 'market', limit_kurus: 8_000_00 }],
     settings: [{ key: 'hideAmounts', value: '1' }],
@@ -73,6 +74,9 @@ test('wrong password, tampered header or data fail; foreign files are rejected',
 });
 
 test('payload validation and password rules', () => {
+  // v9 yedeğinde kategoriler tablosu yok: boş sayılır.
+  const { categories: _c, ...old } = payload.tables;
+  assert.deepEqual(B.validatePayload({ ...payload, schema: 9, tables: old } as never, 10).tables.categories, []);
   assert.throws(() => B.validatePayload({ ...payload, tables: { ...payload.tables, accounts: 'x' } } as never, 9), { code: 'bozuk' });
   assert.throws(() => B.validatePayload({ ...payload, app: 'baska' } as never, 9), { code: 'bozuk' });
   assert.equal(B.passwordProblem('kisa'), 'En az 8 karakter olmalı.');

@@ -6,7 +6,7 @@ import { secureDelete, secureGet, secureSet } from './secure';
 
 const DB_NAME = 'akce.db';
 const KEY_NAME = 'akce.dbKey';
-export const DB_VERSION = 9;
+export const DB_VERSION = 10;
 
 export type OpenedDb = { db: SQLite.SQLiteDatabase; encrypted: boolean };
 
@@ -202,6 +202,23 @@ async function migrate(db: SQLite.SQLiteDatabase) {
       COMMIT;
     `);
     version = 9;
+  }
+  if (version === 9) {
+    // v10: kullanıcı kategorileri. İşlemler kategoriye kimlikle bağlı (yabancı anahtar yok: hazır kategoriler tabloda değil).
+    await db.execAsync(`
+      BEGIN;
+      CREATE TABLE categories (
+        id TEXT PRIMARY KEY NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('gider', 'gelir')),
+        label TEXT NOT NULL CHECK (length(label) BETWEEN 1 AND 40),
+        icon TEXT NOT NULL,
+        archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1)),
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      );
+      PRAGMA user_version = 10;
+      COMMIT;
+    `);
+    version = 10;
   }
   await db.execAsync(`PRAGMA user_version = ${version}`);
 }

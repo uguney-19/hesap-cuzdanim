@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { backupDateText } from '@/components/backup-parts';
 import { RequireUnlocked } from '@/components/guards';
+import { useCsvExport } from '@/hooks/use-csv-export';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { AppText, Toggle } from '@/components/ui';
 import { Colors, Fonts, Radius } from '@/constants/theme';
@@ -28,6 +29,18 @@ export default function AyarlarScreen() {
 function Settings() {
   const { settings, setHideAmounts, updateSetting, biometric, biometricSupported, setBiometricEnabled, lastBackupAt, allowLeave } = useAppState();
   const [bioError, setBioError] = useState('');
+  const { transactions } = useAppState();
+  const exportCsv = useCsvExport();
+  const [csvError, setCsvError] = useState('');
+  const exportAll = async () => {
+    setCsvError('');
+    if (transactions.length === 0) return setCsvError('Aktarılacak işlem yok.');
+    try {
+      await exportCsv(transactions);
+    } catch (e) {
+      setCsvError(`Aktarılamadı: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
   const [perm, setPerm] = useState<{ status: Permission; canAskAgain: boolean } | null>(null);
 
   // İzin telefon ayarlarından değişmiş olabilir: ekrana her dönüşte yeniden bak.
@@ -91,6 +104,10 @@ function Settings() {
           />
         </Section>
 
+        <Section label="KATEGORİLER">
+          <NavRow title="Kategorilerim" sub="Kendi kategorini ekle, adını ya da simgesini değiştir, gizle" last onPress={() => router.push('/kategoriler')} />
+        </Section>
+
         <Section label="ANA SAYFA">
           <ToggleRow
             title="Kart borcunu net durumdan düş"
@@ -149,6 +166,11 @@ function Settings() {
             onPress={() => router.push('/yedek-al')}
           />
           <NavRow title="Yedekten geri yükle" sub="Bir .akce dosyasından" onPress={() => router.push('/yedek-yukle')} />
+          <NavRow
+            title="Tüm işlemleri Excel'e aktar"
+            sub={csvError || `${transactions.length} işlem, CSV dosyası (şifresiz). Bir dönemi ya da aramayı İşlemler'deki aktar düğmesiyle.`}
+            onPress={exportAll}
+          />
           <NavRow
             title="Tüm verilerimi sil"
             sub="Hesaplar, işlemler, bütçe ve PIN silinir. Geri alınamaz."

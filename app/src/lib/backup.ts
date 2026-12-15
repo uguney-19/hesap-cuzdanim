@@ -18,7 +18,9 @@ export const KDF_PARAMS = { N: 2 ** 16, r: 8, p: 1 } as const;
 export const MIN_PASSWORD = 8;
 
 /** Yedeklenen tablolar, geri yüklemede yazılış sırası (yabancı anahtarlar: önce hesaplar). */
-export const BACKUP_TABLES = ['accounts', 'transactions', 'recurring', 'budgets', 'settings'] as const;
+export const BACKUP_TABLES = ['accounts', 'categories', 'transactions', 'recurring', 'budgets', 'settings'] as const;
+/** Sonradan eklenen tablolar: eski yedekte yoksa boş sayılır. */
+const OPTIONAL_TABLES: readonly BackupTable[] = ['categories'];
 export type BackupTable = (typeof BACKUP_TABLES)[number];
 export type Row = Record<string, string | number | null>;
 
@@ -132,6 +134,7 @@ export async function decryptBackup(
 }
 
 export function validatePayload(p: BackupPayload, maxSchema: number): BackupPayload {
+  if (p?.tables && typeof p.tables === 'object') for (const t of OPTIONAL_TABLES) p.tables[t] ??= [];
   const ok =
     p?.app === 'akce' &&
     Number.isInteger(p.schema) &&

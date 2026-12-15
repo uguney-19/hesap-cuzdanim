@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { RequireUnlocked } from '@/components/guards';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { AppText, Button } from '@/components/ui';
-import { categoriesOf } from '@/constants/categories';
+import { useCategories } from '@/hooks/use-categories';
 import { Colors, Fonts, Radius } from '@/constants/theme';
 import { spentByCategory, suggestBudgets } from '@/lib/budget';
 import { localDate, monthKey, shiftMonth } from '@/lib/ledger';
@@ -28,12 +28,14 @@ export default function ButceScreen() {
 
 /** Kategori bazlı aylık limitler. Boş bırakılan kategorinin bütçesi yok; toplam, limitlerin toplamı. */
 function BudgetForm() {
+  const { of: categoriesOf } = useCategories();
   const { tl } = useMoney();
   const { budgets, transactions, saveBudgets } = useAppState();
   const month = monthKey(localDate());
   const suggestion = Object.fromEntries(suggestBudgets(transactions, month).map((b) => [b.category, b.limitKurus]));
   const lastMonth = spentByCategory(transactions, shiftMonth(month, -1));
-  const cats = categoriesOf('gider');
+  // Gizlenmiş kategorinin bütçesi varsa o da listede kalır (kaldırılabilsin).
+  const cats = categoriesOf('gider', { includeArchived: true }).filter((c) => !c.archived || budgets.some((b) => b.category === c.id));
 
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(budgets.map((b) => [b.category, inputText(b.limitKurus)])),

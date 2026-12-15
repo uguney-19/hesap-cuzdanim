@@ -11,7 +11,7 @@ import { EmptyState } from '@/components/tx-row';
 import { AppText, Button } from '@/components/ui';
 import { Colors, Fonts, Radius } from '@/constants/theme';
 import { cardEvents, daysBetween, relativeDays } from '@/lib/card';
-import { categoryById } from '@/constants/categories';
+import { useCategories } from '@/hooks/use-categories';
 import { dayText, upcomingInMonth } from '@/lib/recurring';
 import { dayLabel, localDate, monthKey, monthName } from '@/lib/ledger';
 import { useMoney } from '@/hooks/use-money';
@@ -37,6 +37,7 @@ type Item = {
 
 /** Planla (docs/03): ödeme takvimi, taksit takvimi ve bütçe. `?gorunum=butce` ile doğrudan bütçe açılır. */
 export default function Planla() {
+  const { categoryById } = useCategories();
   const { formatTL } = useMoney();
   const { accounts, transactions, recurring } = useAppState();
   const today = localDate();

@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { RequireUnlocked } from '@/components/guards';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { AppText, Button } from '@/components/ui';
-import { categoryById } from '@/constants/categories';
+import { useCategories } from '@/hooks/use-categories';
 import { Colors, Fonts, Radius } from '@/constants/theme';
 import { localDate, longDate } from '@/lib/ledger';
 import { formatPlain, parseTL } from '@/lib/money';
@@ -33,6 +33,7 @@ function Edit() {
 
 /** Tekrar kuralı: tutar, gün ve hesap değişir; geçmiş işlemler olduğu gibi kalır. */
 function RuleForm({ rule }: { rule: RecurringRule }) {
+  const { categoryById } = useCategories();
   const { accounts, updateRecurring, deleteRecurring } = useAppState();
   const [amount, setAmount] = useState(formatPlain(rule.amountKurus / 100));
   const [day, setDay] = useState(String(rule.day));

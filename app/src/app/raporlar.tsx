@@ -7,7 +7,7 @@ import { RequireUnlocked } from '@/components/guards';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { EmptyState } from '@/components/tx-row';
 import { AppText } from '@/components/ui';
-import { categoryById } from '@/constants/categories';
+import { useCategories } from '@/hooks/use-categories';
 import { Colors, Fonts, Radius } from '@/constants/theme';
 import { installmentLoad } from '@/lib/card';
 import { localDate, monthKey, monthLabel, monthName, shiftMonth } from '@/lib/ledger';
@@ -42,6 +42,7 @@ export default function RaporlarScreen() {
  * ikon ve adla taşınır (15 kategoriye ayırt edilebilir 15 renk yok).
  */
 function Reports() {
+  const { categoryById } = useCategories();
   const { tl, kurus } = useMoney();
   const { accounts, transactions } = useAppState();
   const today = localDate();

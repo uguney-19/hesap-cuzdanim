@@ -4,7 +4,11 @@ const MAX_BYTES = 50 * 1024 * 1024;
 
 /** Web ön izlemesi: dosyayı indirir. */
 export async function shareBackup(name: string, text: string): Promise<void> {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/octet-stream' }));
+  await shareTextFile(name, text, 'application/octet-stream', '');
+}
+
+export async function shareTextFile(name: string, text: string, mimeType: string, _dialogTitle: string): Promise<void> {
+  const url = URL.createObjectURL(new Blob([text], { type: mimeType }));
   const a = document.createElement('a');
   a.href = url;
   a.download = name;

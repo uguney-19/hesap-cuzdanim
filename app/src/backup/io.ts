@@ -12,12 +12,17 @@ const MAX_BYTES = 50 * 1024 * 1024;
  * Dosya önbellekte kalır (şifreli); bir sonraki yedekte üzerine yazılır.
  */
 export async function shareBackup(name: string, text: string): Promise<void> {
+  await shareTextFile(name, text, BACKUP_MIME, 'Yedeği kaydet');
+}
+
+/** Metin dosyasını önbelleğe yazıp paylaşım sayfasını açar (yedek, CSV). */
+export async function shareTextFile(name: string, text: string, mimeType: string, dialogTitle: string): Promise<void> {
   const file = new File(Paths.cache, name);
   if (file.exists) file.delete();
   file.create();
   await file.write(text);
   if (!(await Sharing.isAvailableAsync())) throw new Error('Bu cihazda paylaşım açılamıyor.');
-  await Sharing.shareAsync(file.uri, { mimeType: BACKUP_MIME, dialogTitle: 'Yedeği kaydet' });
+  await Sharing.shareAsync(file.uri, { mimeType, dialogTitle });
 }
 
 /** Dosya seçtirir; vazgeçilirse null. */

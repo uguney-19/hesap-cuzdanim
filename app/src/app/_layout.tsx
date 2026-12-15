@@ -69,6 +69,8 @@ function Gate({ fontsReady }: { fontsReady: boolean }) {
       <Stack.Screen name="verileri-sil" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="yedek-al" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="yedek-yukle" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="kategoriler" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="kategori-duzenle" options={{ animation: 'slide_from_right' }} />
     </Stack>
   );
 }

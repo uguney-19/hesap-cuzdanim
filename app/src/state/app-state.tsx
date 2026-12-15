@@ -9,7 +9,9 @@ import { listBudgets, replaceBudgets, type Budget } from '@/storage/budgets';
 import { catchUpRecurring, deleteRecurring, insertRecurring, listRecurring, updateRecurring, type RecurringRule } from '@/storage/recurring';
 import { localDate, monthKey } from '@/lib/ledger';
 import { budgetAlerts, planReminders } from '@/lib/reminders';
-import { categoryById } from '@/constants/categories';
+import { categoryById, setCategoryRegistry, type Category } from '@/constants/categories';
+import { deleteOrArchiveCategory, insertCategory, listCategories, updateCategory as saveCategory } from '@/storage/categories';
+import type { EntryKind } from '@/lib/ledger';
 import { cancelAll as cancelAllNotifications, notifyNow, syncReminders } from '@/notify/notify';
 import { DB_VERSION, openDb, wipeDb } from '@/storage/db';
 import { dumpDb, restoreDb } from '@/storage/backup';
@@ -77,6 +79,12 @@ type Ctx = {
   /** Yedeklenecek bütün satırlar. Şifreleme ekranda yapılır. */
   backupPayload: () => Promise<BackupPayload>;
   markBackedUp: (at: string) => Promise<void>;
+  /** Kullanıcının eklediği kategoriler (gizlenenler dahil). Ekranlarda `useCategories()` ile. */
+  customCategories: Category[];
+  addCategory: (c: { kind: EntryKind; label: string; icon: string }) => Promise<Category | null>;
+  updateCategory: (c: Category) => Promise<void>;
+  /** Kullanılıyorsa gizler, kullanılmıyorsa siler. */
+  removeCategory: (id: string) => Promise<'deleted' | 'archived' | null>;
   /** Geri yüklenebilecek en yeni şema sürümü. */
   schemaVersion: number;
   /** Bu cihazdaki verileri yedektekiyle değiştirir (tek işlemde) ve yeniden yükler. PIN değişmez. */
@@ -98,6 +106,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [biometricSupported, setBiometricSupported] = useState(false);
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
+  const [customCategories, setCustomCategories] = useState<Category[]>([]);
+  useEffect(() => setCategoryRegistry(customCategories), [customCategories]);
   const backgroundAt = useRef<number | null>(null);
   const leaveAllowed = useRef(false);
   const autoLockMs = useRef(DEFAULT_SETTINGS.autoLockMin * 60_000);
@@ -179,6 +189,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setBudgets(await listBudgets(db));
     setSettings(await loadSettings(db));
     setLastBackupAt(await loadMeta(db, 'lastBackupAt'));
+    setCustomCategories(await listCategories(db));
   }, [db]);
 
   const value: Ctx = {
@@ -319,6 +330,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       setSettings(DEFAULT_SETTINGS);
       setBiometric(false);
       setLastBackupAt(null);
+      setCustomCategories([]);
       // Yeni, boş ve yeni anahtarla şifreli veritabanı.
       const opened = await openDb();
       setDb(opened.db);
@@ -334,6 +346,24 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       if (!db) return;
       await saveMeta(db, 'lastBackupAt', at);
       setLastBackupAt(at);
+    },
+    customCategories,
+    addCategory: async (c) => {
+      if (!db) return null;
+      const saved = await insertCategory(db, c);
+      setCustomCategories((prev) => [...prev, saved]);
+      return saved;
+    },
+    updateCategory: async (c) => {
+      if (!db) return;
+      await saveCategory(db, c);
+      setCustomCategories((prev) => prev.map((x) => (x.id === c.id ? c : x)));
+    },
+    removeCategory: async (id) => {
+      if (!db) return null;
+      const r = await deleteOrArchiveCategory(db, id);
+      setCustomCategories((prev) => (r === 'deleted' ? prev.filter((x) => x.id !== id) : prev.map((x) => (x.id === id ? { ...x, archived: true } : x))));
+      return r;
     },
     schemaVersion: DB_VERSION,
     restoreBackup: async (p) => {

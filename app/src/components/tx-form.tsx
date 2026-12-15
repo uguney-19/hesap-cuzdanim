@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { MonthCalendar } from '@/components/month-calendar';
 import { AppText, Button, Toggle } from '@/components/ui';
-import { categoriesOf, categoryById } from '@/constants/categories';
+import { useCategories } from '@/hooks/use-categories';
 import { Colors, Fonts, Radius } from '@/constants/theme';
 import { overdueInstallments } from '@/lib/card';
 import {
@@ -47,6 +47,7 @@ type Panel = 'tuslar' | 'tarih' | 'not' | 'taksit';
 export type TxFormPreset = { kind?: TxKind; accountId?: string; toId?: string };
 
 export function TxForm({ editing, preset }: { editing?: Transaction; preset?: TxFormPreset }) {
+  const { categoryById, of: categoriesOf } = useCategories();
   const { formatTL } = useMoney();
   const { accounts, transactions, addTransaction, updateTransaction, deleteTransaction } = useAppState();
   const today = localDate();
@@ -91,7 +92,8 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
   const defaults = categoriesOf(entryKind).map((c) => c.id);
   const quick = recentCategories(transactions, entryKind, defaults, 6);
   const [showAll, setShowAll] = useState(!!category && !quick.includes(category));
-  const shown = showAll ? defaults : quick;
+  // Düzenlenen işlemin kategorisi gizlenmiş olabilir: yine de seçili görünsün.
+  const shown = [...(showAll ? defaults : quick), ...(category && !defaults.includes(category) && !transfer ? [category] : [])];
 
   const kurus = amountTextToKurus(amount);
   // Taksit yalnızca kartla giderde; başka hesaba geçince peşin sayılır.
@@ -263,6 +265,16 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
                     </Pressable>
                   );
                 })}
+                {(showAll || defaults.length <= quick.length) && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Yeni kategori"
+                    onPress={() => router.push({ pathname: '/kategori-duzenle', params: { kind: entryKind } })}
+                    style={[styles.cat, styles.catNew, { width: catWidth }]}>
+                    <LineIcon d="M12 5v14M5 12h14" size={18} color={Colors.textSecondary} />
+                    <AppText style={[styles.catText, { color: Colors.textSecondary }]} numberOfLines={1}>Yeni kategori</AppText>
+                  </Pressable>
+                )}
               </View>
               {defaults.length > quick.length && (
                 <Pressable accessibilityRole="button" onPress={() => setShowAll(!showAll)} style={styles.more}>
@@ -414,6 +426,7 @@ const styles = StyleSheet.create({
   cats: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   cat: { height: 64, borderRadius: 14, borderWidth: 1, borderColor: Colors.line, backgroundColor: Colors.surface1, alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 4 },
   catOn: { backgroundColor: Colors.accent, borderColor: Colors.accent },
+  catNew: { borderStyle: 'dashed', backgroundColor: 'transparent' },
   catText: { fontFamily: Fonts.semibold, fontSize: 12, textAlign: 'center' },
   more: { alignSelf: 'center', height: 36, justifyContent: 'center', paddingHorizontal: 12 },
   moreText: { fontFamily: Fonts.semibold, fontSize: 13, color: Colors.accent },

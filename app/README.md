@@ -23,7 +23,7 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 | Kilit açma | `src/app/kilit-ac.tsx` | Açılışta ve 30 sn'den uzun arka plandan dönüşte; parmak izi ya da PIN |
 | Alt menü | `src/app/(tabs)/_layout.tsx` | Ana Sayfa · İşlemler · (+) · Planla · Hesaplar. Ortadaki altın tuş hızlı girişi açar. |
 | Ana sayfa | `src/app/(tabs)/ana-sayfa.tsx` | Net durum, bu ayın gideri/geliri, 7 gün içindeki kart ödemeleri, "Bugün hangi kartla?" (en az 2 kart), son 5 işlem |
-| İşlemler | `src/app/(tabs)/islemler.tsx` | Ay ay gezinme, gelir/gider/net, gün gün gruplu liste (Bugün, Dün, 11 Aralık Cuma) |
+| İşlemler | `src/app/(tabs)/islemler.tsx` | Ay ay gezinme, gelir/gider/net, gün gün gruplu liste (Bugün, Dün, 11 Aralık Cuma). **Arama** (not, kategori, hesap adı, tutar; Türkçe harfsiz yazım da bulur: "sut" → "süt") ve **filtre** (tür, hesap, kategori, dönem: bu ay / son 3 ay / bu yıl / tümü; `src/lib/search.ts`). Sağ üstteki düğme listedekileri **Excel'e aktarır** |
 | Planla | `src/app/(tabs)/planla.tsx` | **Ödemeler:** ay takvimi, son ödeme (kırmızı) ve hesap kesim (mavi) noktaları, güne dokununca o günün listesi. **Taksitler:** 12 aylık taksit yükü grafiği, "Ocak'ta kartlarına toplam … taksit gelecek", devam eden taksitler. **Bütçe** (`src/components/budget-plan.tsx`): ay toplamı, günlük pay, tek cümlelik uyarı, kategori çubukları |
 | Hesaplar | `src/app/(tabs)/hesaplar.tsx` | Türe göre gruplu bakiyeler; kartta borç, kullanılabilir limit |
 | Hızlı işlem ekle | `src/app/islem-ekle.tsx` | **Tutar → kategori → Kaydet, 3 dokunuş.** Gider/gelir, son kullanılan 6 kategori + "Tüm kategoriler", hesap önerisi |
@@ -32,7 +32,8 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 | Hesap detayı | `src/app/hesap/[id].tsx` | Bakiye (kartta borç, limit çubuğu), hareketler, "Borç öde", "Harcama/İşlem ekle", hesabı sil (onaylı) |
 | Hesap düzenle | `src/app/hesap-duzenle/[id].tsx` | Ad, açılış bakiyesi/limit, kartta kesim ve son ödeme günü; tür değişmez |
 | Raporlar | `src/app/raporlar.tsx` | Ana sayfadaki ay kartından açılır. 6 aylık gider trendi (çubuğa dokununca o ay), kategori dağılımı, gelir-gider dengesi, önümüzdeki 6 ayın taksiti. Her kartın altında tek cümlelik içgörü |
-| Ayarlar | `src/app/ayarlar.tsx` | Ana sayfadaki dişli simgesinden. PIN'i değiştir, parmak iziyle aç (cihazda varsa; açarken parmak izi doğrulanır), tutarları gizle, bildirimler (4 ayrı anahtar, izin yoksa "Bildirimlere izin ver"), tüm verilerimi sil |
+| Ayarlar | `src/app/ayarlar.tsx` | Ana sayfadaki dişli simgesinden. PIN'i değiştir, parmak iziyle aç (cihazda varsa; açarken parmak izi doğrulanır), otomatik kilit (hemen / 1 / 5 / 15 dk), tutarları gizle, kategorilerim, kart borcunu net durumdan düş, bildirimler (4 ayrı anahtar, izin yoksa "Bildirimlere izin ver"), şifreli yedek, tüm işlemleri Excel'e aktar, tüm verilerimi sil |
+| Kategoriler | `src/app/kategoriler.tsx`, `src/app/kategori-duzenle.tsx` | Kendi gider/gelir kategorini ekle (ad, simge), adını ya da simgesini değiştir, gizle. Kullanılan kategori silinmez, gizlenir: seçicide çıkmaz, eski işlemde adı kalır. İşlem formunda "Tüm kategoriler"de "Diğer"in önünde ve "Yeni kategori" kutusu |
 | PIN değiştir | `src/app/pin-degistir.tsx` | Mevcut PIN → yeni PIN → tekrar. Yanlış deneme sayacı ve bekleme süresi kilit ekranıyla ortak |
 | Şifreli yedek | `src/app/yedek-al.tsx` | Ayarlar → Veriler. Yedek parolası (en az 8 karakter, iki kez) → `Akce-yedek-YYYY-AA-GG.akce` → paylaşım sayfası (Drive, Dosyalar, e-posta). Ayarlarda "Son yedek" tarihi |
 | Yedekten geri yükle | `src/app/yedek-yukle.tsx` | Ayarlardan ve ilk kurulumdaki hesap ekranından ("Yedeğim var, geri yükle"). Dosya seç → parola → özet (tarih, hesap/işlem sayısı) ve uyarı → tek işlemde değiştirir. PIN değişmez |
@@ -87,6 +88,17 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 - Geri yükleme tek SQLite işleminde: önce silinir, sonra yazılır; bir satır bile yazılamazsa hiçbir şey değişmez. Yalnızca tabloda olan sütunlar yazılır, eski şemalı yedekte olmayan sütun varsayılanını alır; daha yeni şemalı yedek reddedilir ("uygulamayı güncelle").
 - Dosya `expo-file-system` ile önbelleğe yazılır, `expo-sharing` ile paylaşılır; seçme `expo-document-picker`. Web ön izlemesinde indirme olur.
 
+### Excel'e aktarma (`src/lib/csv.ts`)
+
+- Türkçe Excel'in çift tıkla açtığı CSV: UTF-8 BOM, `;` ayraç, CRLF. Tutar işaretli sayı (`-1250,50`), tarih `14.12.2026`. Sütunlar: Tarih, Tür, Kategori, Hesap, Karşı hesap, Tutar (TL), Taksit, Ödenmiş taksit, Not.
+- `=`, `+`, `-`, `@` ile başlayan metinlerin başına `'` eklenir (Excel formül olarak çalıştırmasın).
+- Dosya şifresizdir; paylaşım sayfasıyla gider.
+
+### Otomatik kilit
+
+- Arka planda ayarlanan süreden (varsayılan 5 dk) uzun kalınca kilitlenir ve bellekteki veri bırakılır. Uygulamanın kendi açtığı paylaşım, dosya seçici, bildirim izni ve telefon ayarları ekranlarında 15 dakikaya kadar kilitlenmez (`allowLeave`).
+- Parmak izi her kilitte yalnız bir kez kendiliğinden sorulur; aynı anda iki sistem istemi açılmaz.
+
 ### Tutarları gizle
 
 - Ayarlardan ya da ana sayfadaki göz simgesinden. Açıkken ekrandaki bütün tutarlar ve içgörü cümlelerindeki tutarlar "••• ₺" görünür; yüzdeler ve grafikler kalır. Girdi kutularında (düzenleme) gerçek tutar görünür.
@@ -110,7 +122,7 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 
 | Ne | Nerede | Nasıl |
 |---|---|---|
-| Hesaplar ve işlemler | `akce.db` (SQLite) | **SQLCipher** ile şifreli. Tutarlar kuruş cinsinden tam sayı. Şema sürümü `PRAGMA user_version` ile (şu an 9: v3 transfer için `to_account_id`, v4 kartta `statement_day` ve `due_day`, v5 işlemde `installments`, v6 `recurring` tablosu, v7 `budgets` tablosu, v8 `settings` tablosu, v9 işlemde `paid_installments`). Geçişler tek işlemde yapılır, yarım kalmaz. Yabancı anahtarlar açık. |
+| Hesaplar ve işlemler | `akce.db` (SQLite) | **SQLCipher** ile şifreli. Tutarlar kuruş cinsinden tam sayı. Şema sürümü `PRAGMA user_version` ile (şu an 10: v3 transfer için `to_account_id`, v4 kartta `statement_day` ve `due_day`, v5 işlemde `installments`, v6 `recurring` tablosu, v7 `budgets` tablosu, v8 `settings` tablosu, v9 işlemde `paid_installments`, v10 `categories` tablosu). Geçişler tek işlemde yapılır, yarım kalmaz. Yabancı anahtarlar açık. |
 | Veritabanı anahtarı | Güvenli kasa (Android Keystore) | İlk açılışta rastgele 256 bit; yalnızca bu cihazda, cihaz kilidi açıkken okunur. |
 | PIN | Güvenli kasa | Düz metin değil, tuzlanmış SHA-256 özeti. |
 | Yanlış PIN | Güvenli kasa | 5 yanlıştan sonra 30 sn bekleme, her yeni yanlışta iki katı (en çok 15 dk). Uygulamayı kapatıp açmak sayacı sıfırlamaz. |
@@ -150,6 +162,6 @@ cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
 
 ## Henüz olmayanlar
 
-- Arama/filtre, kullanıcı kategorileri.
-- CSV/Excel dışa aktarma.
 - Otomatik yedek hatırlatması.
+- Karekodla işlem ekleme (e-Arşiv/e-Fatura karekodu), fiş fotoğrafından okuma.
+- Hazır kategorileri gizleme.
