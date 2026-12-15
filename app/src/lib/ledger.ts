@@ -91,6 +91,18 @@ export function balances(accounts: LedgerAccount[], txs: LedgerTx[]): Record<str
   return out;
 }
 
+/** Varlıklar (banka, nakit, altın) ve kart borçları ayrı ayrı. */
+export function worth(accounts: LedgerAccount[], txs: LedgerTx[]): { assetsKurus: number; cardDebtKurus: number; netKurus: number } {
+  const b = balances(accounts, txs);
+  let assets = 0;
+  let debt = 0;
+  for (const a of accounts) {
+    if (a.type === 'kart') debt += b[a.id].kurus;
+    else assets += b[a.id].kurus;
+  }
+  return { assetsKurus: assets, cardDebtKurus: debt, netKurus: assets - debt };
+}
+
 /** Net durum: varlıklar − kart borçları. */
 export function netWorthKurus(accounts: LedgerAccount[], txs: LedgerTx[]): number {
   const b = balances(accounts, txs);

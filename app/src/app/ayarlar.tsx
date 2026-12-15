@@ -10,6 +10,7 @@ import { IconPaths, LineIcon } from '@/components/line-icon';
 import { AppText, Toggle } from '@/components/ui';
 import { Colors, Fonts, Radius } from '@/constants/theme';
 import { CARD_HOUR, DAILY_HOUR } from '@/lib/reminders';
+import { AUTO_LOCK_OPTIONS } from '@/storage/settings';
 import { permission, requestPermission, type Permission } from '@/notify/notify';
 import { useAppState } from '@/state/app-state';
 
@@ -25,7 +26,7 @@ export default function AyarlarScreen() {
  * Ayarlar (tasarım 15). Yalnızca çalışan ayarlar var.
  */
 function Settings() {
-  const { settings, setHideAmounts, updateSetting, biometric, biometricSupported, setBiometricEnabled, lastBackupAt } = useAppState();
+  const { settings, setHideAmounts, updateSetting, biometric, biometricSupported, setBiometricEnabled, lastBackupAt, allowLeave } = useAppState();
   const [bioError, setBioError] = useState('');
   const [perm, setPerm] = useState<{ status: Permission; canAskAgain: boolean } | null>(null);
 
@@ -40,6 +41,7 @@ function Settings() {
   }, [refreshPerm]);
 
   const askPermission = async () => {
+    allowLeave();
     if (perm?.canAskAgain) {
       await requestPermission();
       refreshPerm();
@@ -61,6 +63,13 @@ function Settings() {
 
         <Section label="GÜVENLİK">
           <NavRow title="PIN'i değiştir" sub="4 haneli uygulama kilidi" onPress={() => router.push('/pin-degistir')} />
+          <ChoiceRow
+            title="Otomatik kilit"
+            sub="Başka uygulamaya geçince bu süreden sonra kilitlenir. Dosya seçme ve paylaşım ekranlarında kilitlenmez."
+            options={AUTO_LOCK_OPTIONS.map((m) => ({ value: m, label: m === 0 ? 'Hemen' : `${m} dk` }))}
+            value={settings.autoLockMin}
+            onChange={(m) => updateSetting('autoLockMin', m)}
+          />
           {biometricSupported && (
             <ToggleRow
               title="Parmak iziyle aç"
@@ -78,6 +87,20 @@ function Settings() {
             sub="Bakiyeler ve tutarlar ••• görünür. Ana sayfadaki göz simgesiyle de açılıp kapanır."
             value={settings.hideAmounts}
             onChange={setHideAmounts}
+            last
+          />
+        </Section>
+
+        <Section label="ANA SAYFA">
+          <ToggleRow
+            title="Kart borcunu net durumdan düş"
+            sub={
+              settings.netIncludesCards
+                ? 'Net durum = varlıklar − kart borçları. Önerilen: kartla harcadığın para da senden çıkmış sayılır.'
+                : 'Kapalı: ana sayfada "Eldeki para" (banka, nakit, altın) görünür; kart borcu ayrıca yazılır.'
+            }
+            value={settings.netIncludesCards}
+            onChange={(v) => updateSetting('netIncludesCards', v)}
             last
           />
         </Section>
@@ -141,6 +164,40 @@ function Settings() {
         </View>
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+function ChoiceRow<T extends number>(props: {
+  title: string;
+  sub?: string;
+  options: { value: T; label: string }[];
+  value: number;
+  onChange: (v: T) => void;
+}) {
+  const { title, sub, options, value, onChange } = props;
+  return (
+    <View style={[styles.row, styles.divider, { flexDirection: 'column', alignItems: 'stretch' }]}>
+      <View style={styles.rowText}>
+        <AppText style={styles.title}>{title}</AppText>
+        {sub ? <AppText style={styles.sub}>{sub}</AppText> : null}
+      </View>
+      <View style={styles.segment} accessibilityRole="radiogroup" accessibilityLabel={title}>
+        {options.map((o) => {
+          const on = o.value === value;
+          return (
+            <Pressable
+              key={o.value}
+              accessibilityRole="radio"
+              aria-checked={on}
+              accessibilityLabel={`${title}: ${o.label}`}
+              onPress={() => onChange(o.value)}
+              style={[styles.segItem, on && styles.segOn]}>
+              <AppText style={[styles.segText, on && styles.segTextOn]}>{o.label}</AppText>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
   );
 }
 
@@ -211,6 +268,11 @@ function ToggleRow(props: {
 }
 
 const styles = StyleSheet.create({
+  segment: { flexDirection: 'row', padding: 3, borderRadius: Radius.button, backgroundColor: Colors.surface2, gap: 2, marginTop: 4 },
+  segItem: { flex: 1, height: 34, borderRadius: Radius.chip, alignItems: 'center', justifyContent: 'center' },
+  segOn: { backgroundColor: Colors.accent },
+  segText: { fontFamily: Fonts.semibold, fontSize: 13, color: Colors.textSecondary },
+  segTextOn: { color: Colors.onAccent, fontFamily: Fonts.bold },
   root: { flex: 1, backgroundColor: Colors.background },
   content: { padding: 20, gap: 18, paddingBottom: 40 },
   back: { width: 44, height: 44, marginLeft: -10, alignItems: 'center', justifyContent: 'center' },

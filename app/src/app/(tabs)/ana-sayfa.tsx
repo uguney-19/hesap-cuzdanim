@@ -10,7 +10,7 @@ import { categoryById } from '@/constants/categories';
 import { nextDate } from '@/lib/recurring';
 import { summarize, type BudgetState } from '@/lib/budget';
 import { bestCardToday, cardCycle, daysBetween, relativeDays } from '@/lib/card';
-import { localDate, longDate, monthKey, monthName, monthTotals, netWorthKurus, newestFirst } from '@/lib/ledger';
+import { localDate, longDate, monthKey, monthName, monthTotals, newestFirst, worth } from '@/lib/ledger';
 import { useMoney } from '@/hooks/use-money';
 import { useAppState } from '@/state/app-state';
 
@@ -24,7 +24,9 @@ export default function AnaSayfa() {
   const { accounts, transactions, recurring, budgets, encrypted, settings, setHideAmounts } = useAppState();
   const month = monthKey(localDate());
   const totals = monthTotals(transactions, month);
-  const net = netWorthKurus(accounts, transactions);
+  const w = worth(accounts, transactions);
+  // Ayar kapalıysa başlık da değişir: kart borcu düşülmemiş bir tutara "net" denmez.
+  const showNet = settings.netIncludesCards || w.cardDebtKurus === 0;
   const recent = newestFirst(transactions).slice(0, 5);
   const today = localDate();
   const cards = accounts.filter((a) => a.type === 'kart');
@@ -61,7 +63,7 @@ export default function AnaSayfa() {
 
         <View style={styles.card}>
           <View style={styles.netHead}>
-            <AppText variant="label">NET DURUM</AppText>
+            <AppText variant="label">{showNet ? 'NET DURUM' : 'ELDEKİ PARA'}</AppText>
             <Pressable
               accessibilityRole="switch"
               aria-checked={settings.hideAmounts}
@@ -72,8 +74,14 @@ export default function AnaSayfa() {
               <LineIcon d={settings.hideAmounts ? IconPaths.gozKapali : IconPaths.goz} size={20} color={Colors.textSecondary} />
             </Pressable>
           </View>
-          <AppText variant="amount" adjustsFontSizeToFit numberOfLines={1}>{formatTL(net / 100)}</AppText>
-          <AppText style={styles.cardSub}>{accounts.length === 0 ? 'Henüz hesap eklenmedi' : `${accounts.length} hesap · kart borçları düşülmüş`}</AppText>
+          <AppText variant="amount" adjustsFontSizeToFit numberOfLines={1}>{formatTL((showNet ? w.netKurus : w.assetsKurus) / 100)}</AppText>
+          <AppText style={styles.cardSub}>
+            {accounts.length === 0
+              ? 'Henüz hesap eklenmedi'
+              : showNet
+                ? `${accounts.length} hesap · ${w.cardDebtKurus > 0 ? 'kart borçları düşülmüş' : 'kart borcu yok'}`
+                : `Banka, nakit, altın · kart borcu ayrıca ${tl(w.cardDebtKurus)}`}
+          </AppText>
         </View>
 
         <Pressable

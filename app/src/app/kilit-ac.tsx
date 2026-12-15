@@ -11,11 +11,14 @@ import { Colors, Fonts } from '@/constants/theme';
 import { useAppState } from '@/state/app-state';
 import { lockedUntil as readLockedUntil } from '@/storage/pin';
 
+/** Kendiliğinden parmak izi sorulan son kilit; ekran yeniden çizilse ya da yeniden açılsa da ikinci kez sorulmaz. */
+let autoPromptedFor = -1;
+
 const FINGERPRINT =
   'M6.5 6.5A7.5 7.5 0 0 1 19.5 11v1M4.5 10.5a7.5 7.5 0 0 1 1-2.5M8 18.5a12 12 0 0 0 1-6.5 3 3 0 0 1 6 0c0 2.5-.3 4.8-1.2 7M12 12c0 3-.6 5.6-1.8 8M17.8 15.5c-.2 1.5-.6 2.9-1.1 4.2M5 14.5c.6 0 1-.5 1-1.5';
 
 export default function KilitAc() {
-  const { status, biometric, unlockWithPin, unlockWithBiometric } = useAppState();
+  const { status, biometric, lockId, unlockWithPin, unlockWithBiometric } = useAppState();
   const [pin, setPin] = useState('');
   const [message, setMessage] = useState('PIN gir');
   const [isError, setIsError] = useState(false);
@@ -33,8 +36,13 @@ export default function KilitAc() {
 
   useEffect(() => {
     readLockedUntil().then(setUntil);
-    if (biometric) tryBiometric();
-  }, [biometric, tryBiometric]);
+  }, []);
+
+  useEffect(() => {
+    if (!biometric || autoPromptedFor === lockId) return;
+    autoPromptedFor = lockId;
+    tryBiometric();
+  }, [biometric, lockId, tryBiometric]);
 
   useEffect(() => {
     if (!waiting) return;

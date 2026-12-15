@@ -6,7 +6,7 @@ import { AccountBalance } from '@/components/account-balance';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { AppText, Button } from '@/components/ui';
 import { Colors, Fonts, Radius } from '@/constants/theme';
-import { balances, netWorthKurus, type AccountType } from '@/lib/ledger';
+import { balances, worth, type AccountType } from '@/lib/ledger';
 import { useMoney } from '@/hooks/use-money';
 import { useAppState } from '@/state/app-state';
 
@@ -21,6 +21,7 @@ export default function Hesaplar() {
   const { formatTL } = useMoney();
   const { accounts, transactions } = useAppState();
   const b = balances(accounts, transactions);
+  const w = worth(accounts, transactions);
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
@@ -28,7 +29,12 @@ export default function Hesaplar() {
         <AppText variant="heading" accessibilityRole="header">Hesaplar</AppText>
         <View style={styles.card}>
           <AppText variant="label">NET DURUM</AppText>
-          <AppText style={styles.net}>{formatTL(netWorthKurus(accounts, transactions) / 100)}</AppText>
+          <AppText style={styles.net}>{formatTL(w.netKurus / 100)}</AppText>
+          {w.cardDebtKurus > 0 ? (
+            <AppText style={styles.netSub}>
+              Varlıklar {formatTL(w.assetsKurus / 100)} − kart borcu {formatTL(w.cardDebtKurus / 100)}
+            </AppText>
+          ) : null}
         </View>
 
         {GROUPS.map((g) => {
@@ -77,6 +83,7 @@ const styles = StyleSheet.create({
   content: { padding: 20, gap: 16 },
   card: { padding: 20, borderRadius: Radius.card, backgroundColor: Colors.surface1, borderWidth: 1, borderColor: Colors.line, gap: 6 },
   net: { fontFamily: Fonts.light, fontSize: 32, lineHeight: 38, fontVariant: ['tabular-nums'] },
+  netSub: { fontSize: 13, color: Colors.textSecondary, fontVariant: ['tabular-nums'] },
   group: { gap: 8 },
   list: { borderRadius: Radius.card, backgroundColor: Colors.surface1, paddingHorizontal: 14 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },

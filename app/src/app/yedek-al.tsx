@@ -29,7 +29,7 @@ type Phase = { kind: 'form' } | { kind: 'working'; progress: number } | { kind: 
  * Dosya paylaşım sayfasıyla Drive'a, Dosyalar'a ya da e-postaya gider; Akçe hiçbir sunucuya göndermez.
  */
 function YedekAl() {
-  const { backupPayload, markBackedUp, lastBackupAt } = useAppState();
+  const { backupPayload, markBackedUp, lastBackupAt, allowLeave } = useAppState();
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
   const [phase, setPhase] = useState<Phase>({ kind: 'form' });
@@ -41,6 +41,7 @@ function YedekAl() {
 
   const share = async (name: string, text: string) => {
     try {
+      allowLeave();
       await shareBackup(name, text);
       await markBackedUp(new Date().toISOString());
     } catch (e) {

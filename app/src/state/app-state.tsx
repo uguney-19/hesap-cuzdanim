@@ -22,8 +22,11 @@ export type { Transaction } from '@/storage/transactions';
 export type { RecurringRule } from '@/storage/recurring';
 export type { Budget } from '@/storage/budgets';
 
-/** Arka planda bu süreden uzun kalınca uygulama yeniden kilitlenir. */
-const RELOCK_AFTER_MS = 30_000;
+/**
+ * Uygulamanın kendi açtığı dış ekranlarda (dosya seçici, paylaşım, bildirim izni, telefon ayarları)
+ * bu süreye kadar kilitlenmez; işlem yarıda kalmasın.
+ */
+const LEAVE_GRACE_MS = 15 * 60_000;
 
 export type Status = 'loading' | 'error' | 'new' | 'locked' | 'unlocked';
 
@@ -52,7 +55,14 @@ type Ctx = {
   saveBudgets: (b: Budget[]) => Promise<void>;
   settings: Settings;
   setHideAmounts: (v: boolean) => Promise<void>;
-  updateSetting: (key: keyof Settings, v: boolean) => Promise<void>;
+  updateSetting: <K extends keyof Settings>(key: K, v: Settings[K]) => Promise<void>;
+  /** Her kilitlenmede artar; kilit ekranı parmak izini her kilitte yalnız bir kez kendiliğinden sorar. */
+  lockId: number;
+  /**
+   * Uygulama birazdan kendisi başka bir ekrana geçecek (paylaşım, dosya seçici, izin, ayarlar):
+   * dönüşte otomatik kilit uygulanmaz (en çok 15 dk).
+   */
+  allowLeave: () => void;
   /** Cihazda parmak izi / yüz tanıma kurulu mu. */
   biometricSupported: boolean;
   /** Açarken önce biyometrik doğrulama ister; başarısızsa false döner, ayar değişmez. */
@@ -89,6 +99,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [biometricSupported, setBiometricSupported] = useState(false);
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
   const backgroundAt = useRef<number | null>(null);
+  const leaveAllowed = useRef(false);
+  const autoLockMs = useRef(DEFAULT_SETTINGS.autoLockMin * 60_000);
+  const [lockId, setLockId] = useState(0);
+  useEffect(() => {
+    autoLockMs.current = settings.autoLockMin * 60_000;
+  }, [settings.autoLockMin]);
 
   useEffect(() => {
     (async () => {
@@ -118,8 +134,13 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       if (next === 'active' && backgroundAt.current !== null) {
         const away = Date.now() - backgroundAt.current;
         backgroundAt.current = null;
-        if (away > RELOCK_AFTER_MS) {
+        const allowed = leaveAllowed.current;
+        leaveAllowed.current = false;
+        if (allowed && away < LEAVE_GRACE_MS) return;
+        if (away >= autoLockMs.current) {
           setStatus((s) => (s === 'unlocked' ? 'locked' : s));
+          // Kilit ekranındayken dönülse de parmak izi yeniden sorulsun (arka plana geçince sistem istemi kapanır).
+          setLockId((n) => n + 1);
           setAccounts([]);
           setTransactions([]);
           setRecurring([]);
@@ -270,6 +291,10 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       if (!db) return;
       await saveSetting(db, key, v);
       setSettings((prev) => ({ ...prev, [key]: v }));
+    },
+    lockId,
+    allowLeave: () => {
+      leaveAllowed.current = true;
     },
     biometricSupported,
     setBiometricEnabled: async (v) => {

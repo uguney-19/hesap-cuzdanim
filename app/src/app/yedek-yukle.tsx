@@ -34,7 +34,7 @@ type Phase =
  * Ayarlardan ve ilk kurulumdaki hesap ekranından ("Yedeğim var") açılır. PIN değişmez.
  */
 function YedekYukle() {
-  const { accounts, transactions, schemaVersion, restoreBackup } = useAppState();
+  const { accounts, transactions, schemaVersion, restoreBackup, allowLeave } = useAppState();
   const [phase, setPhase] = useState<Phase>({ kind: 'pick' });
   const [pw, setPw] = useState('');
   const [error, setError] = useState('');
@@ -43,6 +43,7 @@ function YedekYukle() {
   const pick = async () => {
     setError('');
     try {
+      allowLeave();
       const f = await pickBackup();
       if (!f) return;
       setPhase({ kind: 'password', name: f.name, env: readEnvelope(f.text), progress: null });
@@ -81,6 +82,7 @@ function YedekYukle() {
   };
 
   const finish = async () => {
+    allowLeave();
     await requestPermission().catch(() => {});
     if (router.canDismiss()) router.dismissAll();
     router.replace('/ana-sayfa');

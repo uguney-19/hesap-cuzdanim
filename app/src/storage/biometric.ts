@@ -8,13 +8,20 @@ export async function biometricAvailable(): Promise<boolean> {
   }
 }
 
-/** Yalnızca biyometri; cihaz PIN'ine düşmez, yedek Akçe PIN'i. */
-export async function authenticateBiometric(): Promise<boolean> {
-  const r = await LocalAuthentication.authenticateAsync({
+let inFlight: Promise<boolean> | null = null;
+
+/** Yalnızca biyometri; cihaz PIN'ine düşmez, yedek Akçe PIN'i. Aynı anda iki istem açılmaz: süren istem paylaşılır. */
+export function authenticateBiometric(): Promise<boolean> {
+  inFlight ??= LocalAuthentication.authenticateAsync({
     promptMessage: "Akçe'yi aç",
     cancelLabel: 'PIN kullan',
     disableDeviceFallback: true,
     biometricsSecurityLevel: 'strong',
-  });
-  return r.success;
+  })
+    .then((r) => r.success)
+    .catch(() => false)
+    .finally(() => {
+      inFlight = null;
+    });
+  return inFlight;
 }

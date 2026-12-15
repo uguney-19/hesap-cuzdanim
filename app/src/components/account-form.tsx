@@ -35,7 +35,7 @@ const amountText = (kurus: number) => formatPlain(kurus / 100);
  * `edit`: ad ve açılış tutarı/limit değişir; tür değişmez (kartın borç mantığı başka).
  */
 export function AccountForm({ mode, account }: { mode: 'onboarding' | 'add' | 'edit'; account?: Account }) {
-  const { addAccount, updateAccount } = useAppState();
+  const { addAccount, updateAccount, allowLeave } = useAppState();
   const editing = mode === 'edit' && account ? account : null;
   const [type, setType] = useState<AccountType>(editing?.type ?? 'banka');
   const [name, setName] = useState(editing?.name ?? 'Vadesiz');
@@ -69,6 +69,7 @@ export function AccountForm({ mode, account }: { mode: 'onboarding' | 'add' | 'e
   const done = () => {
     if (!onboarding) return router.back();
     // Kurulumun sonunda bir kez: kart ödemelerini hatırlatabilmek için bildirim izni (Android 13+ sorar).
+    allowLeave();
     requestPermission().catch(() => {});
     router.replace('/ana-sayfa');
   };
