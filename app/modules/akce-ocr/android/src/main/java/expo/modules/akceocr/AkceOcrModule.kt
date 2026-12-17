@@ -2,7 +2,12 @@ package expo.modules.akceocr
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
+import android.graphics.Paint
+import android.util.Base64
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import com.google.mlkit.vision.barcode.BarcodeScanner
@@ -31,7 +36,7 @@ class AkceOcrModule : Module() {
 
     AsyncFunction("recognize") { uri: String, promise: Promise ->
       val bitmap = try {
-        loadBitmap(Uri.parse(uri))
+        loadBitmap(Uri.parse(uri), MAX_SIDE)
       } catch (e: Throwable) {
         promise.reject("E_OCR_IMAGE", "Fotoğraf açılamadı", e)
         return@AsyncFunction
@@ -104,6 +109,25 @@ class AkceOcrModule : Module() {
         }
     }
 
+    /**
+     * Fişin saklanacak kopyası: uzun kenarı en çok maxSide, gri tonlu JPEG, base64. Yazı okunaklı kalır,
+     * boyut çoğunlukla 100-300 KB. Telefonun galerisine yazılmaz; uygulama kendi veritabanında tutar.
+     */
+    AsyncFunction("compress") { uri: String, maxSide: Int, quality: Int ->
+      val src = loadBitmap(Uri.parse(uri), maxSide)
+      val scale = minOf(1.0, maxSide.toDouble() / maxOf(src.width, src.height))
+      val w = maxOf(1, (src.width * scale).toInt())
+      val h = maxOf(1, (src.height * scale).toInt())
+      val gray = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+      val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) }) }
+      Canvas(gray).drawBitmap(src, null, android.graphics.Rect(0, 0, w, h), paint)
+      src.recycle()
+      val out = java.io.ByteArrayOutputStream()
+      gray.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(30, 95), out)
+      gray.recycle()
+      mapOf("data" to Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP), "width" to w, "height" to h)
+    }
+
     OnDestroy {
       recognizer.close()
       qrScanner.close()
@@ -111,7 +135,7 @@ class AkceOcrModule : Module() {
   }
 
   /** Küçültülmüş ve EXIF yönüne göre döndürülmüş fotoğraf. */
-  private fun loadBitmap(uri: Uri): Bitmap {
+  private fun loadBitmap(uri: Uri, maxSide: Int): Bitmap {
     val resolver = (appContext.reactContext ?: throw Exceptions.ReactContextLost()).contentResolver
     fun open() = if (uri.scheme == null || uri.scheme == "file") java.io.FileInputStream(uri.path!!) else resolver.openInputStream(uri)!!
 
@@ -120,7 +144,7 @@ class AkceOcrModule : Module() {
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IllegalArgumentException("not an image")
 
     var sample = 1
-    while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_SIDE) sample *= 2
+    while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
     val decoded = open().use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
       ?: throw IllegalArgumentException("decode failed")
 

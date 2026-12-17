@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { localDate } from '@/lib/ledger';
 import { parseInvoiceQr, sellerMemory, type QrParse } from '@/lib/qr-invoice';
 import { groupRows, noteMerchant, parseReceipt } from '@/lib/receipt';
-import { readImage } from '@/ocr/ocr';
+import { compressImage, readImage, type ReceiptPhoto } from '@/ocr/ocr';
 import { useAppState } from '@/state/app-state';
 
 export type ScanSource = 'kamera' | 'galeri';
@@ -23,8 +23,14 @@ export type ScanGuess = {
   docLabel: string | null;
   refund: boolean;
 };
-/** raw: fotoğraftan okunan yazı (satır satır); kullanıcı yanlış okumayı bildirmek için paylaşabilir. */
-export type ScanResult = { ok: true; guess: ScanGuess; raw?: string } | { ok: false; message: string; raw?: string } | null;
+/**
+ * raw: fotoğraftan okunan yazı (satır satır); kullanıcı yanlış okumayı bildirmek için paylaşabilir.
+ * photo: fişin küçültülmüş görüntüsü; işlem kaydedilince onunla birlikte veritabanına yazılır.
+ */
+export type ScanResult =
+  | { ok: true; guess: ScanGuess; raw?: string; photo?: ReceiptPhoto | null }
+  | { ok: false; message: string; raw?: string; photo?: ReceiptPhoto | null }
+  | null;
 
 export function qrProblemText(r: Extract<QrParse, { ok: false }>): string {
   switch (r.problem) {
@@ -106,7 +112,8 @@ export function useReceiptScan() {
 
     setBusy(true);
     try {
-      const { lines, codes } = await readImage(uri);
+      // Yazı okunurken saklanacak küçük kopya da hazırlanır.
+      const [{ lines, codes }, photo] = await Promise.all([readImage(uri), compressImage(uri)]);
       const raw = groupRows(lines).join('\n');
       const history = expenses.map((t) => ({ note: t.note, category: t.category }));
       const guess = parseReceipt(lines, localDate(), history);
@@ -114,15 +121,16 @@ export function useReceiptScan() {
       let qrProblem: Extract<QrParse, { ok: false }> | null = null;
       for (const code of codes) {
         const r = qrToGuess(code, { note: guess.note, category: guess.category });
-        if ('guess' in r) return { ok: true, guess: r.guess, raw };
+        if ('guess' in r) return { ok: true, guess: r.guess, raw, photo };
         // Fiş üstünde başka karekod (bağlantı, ödeme) olabilir: yalnızca faturaya ait sorunları söyle.
         if (r.problem.problem === 'doviz' || r.problem.problem === 'tutar-yok') qrProblem ??= r.problem;
       }
-      if (qrProblem) return { ok: false, message: qrProblemText(qrProblem), raw };
+      if (qrProblem) return { ok: false, message: qrProblemText(qrProblem), raw, photo };
       if (guess.amountKurus === null) {
         return {
           ok: false,
           raw,
+          photo: lines.length === 0 ? null : photo,
           message:
             lines.length === 0
               ? 'Fotoğrafta yazı bulunamadı. Fişi düz, aydınlık ve yakından çekmeyi dene.'
@@ -132,6 +140,7 @@ export function useReceiptScan() {
       return {
         ok: true,
         raw,
+        photo,
         guess: {
           from: 'fis',
           amountKurus: guess.amountKurus,

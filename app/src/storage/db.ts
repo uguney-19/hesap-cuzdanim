@@ -6,7 +6,7 @@ import { secureDelete, secureGet, secureSet } from './secure';
 
 const DB_NAME = 'akce.db';
 const KEY_NAME = 'akce.dbKey';
-export const DB_VERSION = 11;
+export const DB_VERSION = 12;
 
 export type OpenedDb = { db: SQLite.SQLiteDatabase; encrypted: boolean };
 
@@ -231,6 +231,23 @@ async function migrate(db: SQLite.SQLiteDatabase) {
       COMMIT;
     `);
     version = 11;
+  }
+  if (version === 11) {
+    // v12: fişten eklenen işlemin küçültülmüş fiş görüntüsü (gri tonlu JPEG, base64). İşlem silinince silinir.
+    await db.execAsync(`
+      BEGIN;
+      CREATE TABLE receipt_photos (
+        tx_id TEXT PRIMARY KEY NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+        mime TEXT NOT NULL DEFAULT 'image/jpeg' CHECK (mime IN ('image/jpeg')),
+        width INTEGER NOT NULL CHECK (width > 0),
+        height INTEGER NOT NULL CHECK (height > 0),
+        data TEXT NOT NULL CHECK (length(data) BETWEEN 1 AND 8000000),
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      );
+      PRAGMA user_version = 12;
+      COMMIT;
+    `);
+    version = 12;
   }
   await db.execAsync(`PRAGMA user_version = ${version}`);
 }

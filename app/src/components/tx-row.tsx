@@ -34,14 +34,17 @@ export function TxRow({ tx, accounts, forAccountId, onPress }: { tx: Transaction
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={`${tx.note || c.label}, ${kindWord} ${sign === '−' ? 'eksi ' : ''}${amount}${where ? ', ' + where : ''}`}
+      accessibilityLabel={`${tx.note || c.label}, ${kindWord} ${sign === '−' ? 'eksi ' : ''}${amount}${where ? ', ' + where : ''}${tx.hasPhoto ? ', fiş görüntüsü var' : ''}`}
       accessibilityHint={onPress ? 'Düzenlemek için dokun' : undefined}
       style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}>
       <View style={styles.icon}>
         <LineIcon d={c.icon} color={Colors.accent} />
       </View>
       <View style={{ flex: 1 }}>
-        <AppText style={styles.title} numberOfLines={1}>{tx.note || c.label}</AppText>
+        <View style={styles.titleRow}>
+          <AppText style={styles.title} numberOfLines={1}>{tx.note || c.label}</AppText>
+          {tx.hasPhoto && <LineIcon d={IconPaths.fis} size={13} color={Colors.textSecondary} />}
+        </View>
         {sub !== '' && <AppText style={styles.sub} numberOfLines={1}>{sub}</AppText>}
       </View>
       <AppText style={[styles.amount, { color }]}>{sign}{amount}</AppText>
@@ -62,7 +65,8 @@ export function EmptyState({ image, title, text }: { image: number; title: strin
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
   icon: { width: 38, height: 38, borderRadius: 12, backgroundColor: Colors.surface2, alignItems: 'center', justifyContent: 'center' },
-  title: { fontFamily: Fonts.semibold, fontSize: 15 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  title: { fontFamily: Fonts.semibold, fontSize: 15, flexShrink: 1 },
   sub: { fontSize: 12, lineHeight: 16, color: Colors.textSecondary },
   amount: { fontFamily: Fonts.bold, fontSize: 15, fontVariant: ['tabular-nums'] },
   empty: { alignItems: 'center', gap: 8, paddingVertical: 24, paddingHorizontal: 12 },

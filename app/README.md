@@ -82,7 +82,7 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 
 ### Şifreli yedek (`src/lib/backup.ts`, `src/storage/backup.ts`, `src/backup/`)
 
-- Dosya JSON metni: `{format: 'akce-yedek', v: 1, kdf: {scrypt, N, r, p, salt}, cipher: 'aes-256-gcm', nonce, data}`. İçerik (`accounts`, `transactions`, `recurring`, `budgets`, `settings` tablolarının satırları ve şema sürümü) AES-256-GCM ile şifreli; anahtar yedek parolasından scrypt ile (N=2^16, r=8, p=1; 64 MiB) türetilir. Başlık şifrelemeye ek veri olarak bağlı: maliyeti düşürmek ya da veriyi değiştirmek çözmeyi bozar.
+- Dosya JSON metni: `{format: 'akce-yedek', v: 1, kdf: {scrypt, N, r, p, salt}, cipher: 'aes-256-gcm', nonce, data}`. İçerik (`accounts`, `categories`, `transactions`, `receipt_photos`, `recurring`, `budgets`, `settings` tablolarının satırları ve şema sürümü) AES-256-GCM ile şifreli; anahtar yedek parolasından scrypt ile (N=2^16, r=8, p=1; 64 MiB) türetilir. Başlık şifrelemeye ek veri olarak bağlı: maliyeti düşürmek ya da veriyi değiştirmek çözmeyi bozar.
 - Parola PIN değildir (4 hane dışarı çıkan dosya için zayıf) ve hiçbir yerde saklanmaz: unutulursa yedek açılamaz. PIN ve veritabanı anahtarı yedekte yok.
 - Kütüphane: `@noble/hashes` (scrypt), `@noble/ciphers` (AES-GCM); saf JS, telefonda, web'de ve testte aynı kod. Tuz ve nonce `expo-crypto` ile.
 - Geri yükleme tek SQLite işleminde: önce silinir, sonra yazılır; bir satır bile yazılamazsa hiçbir şey değişmez. Yalnızca tabloda olan sütunlar yazılır, eski şemalı yedekte olmayan sütun varsayılanını alır; daha yeni şemalı yedek reddedilir ("uygulamayı güncelle").
@@ -120,6 +120,16 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 - Eşit aralıklı etiket yazısında ince harfin (I) çevresi boşluk sanılır ("CEK IRDEGI"): telefon kelimelerin konumunu da gönderir, satırdaki diğer boşlukların yarısından dar bir boşluk birleştirilir.
 - Ağırlık başlık-değer eşleşmesiyle bulunamazsa: etikette NET/AĞIRLIK/KG geçiyorsa tek üç ondalıklı sayı ("0,488") ağırlıktır.
 - Fişten okumadan sonra **"Okunan yazıyı paylaş"**: telefonun fotoğraftan okuduğu ham yazı paylaşılabilir (yanlış okumayı bildirmek için).
+
+### Fiş görüntüsü
+
+- Fotoğraftan okunan fişin küçültülmüş kopyası işlemle birlikte saklanır: uzun kenar en çok 2000 piksel, gri tonlu JPEG (kalite 60), çoğunlukla 100-300 KB. Yazı okunaklı kalır.
+- Görüntü **uygulamanın veritabanında** (`receipt_photos` tablosu, SQLCipher ile şifreli) durur; telefonun galerisine ya da dosyalarına yazılmaz. Kamera fotoğrafının aslı uygulamanın geçici klasöründe kalır, kaydedilmez.
+- Küçültme cihazda: Android'de `AkceOcr.compress` (EXIF yönü düzeltilir), web denemesinde tuval. Okuma ile aynı anda yapılır.
+- Formda "Fiş görüntüsü işlemle birlikte saklanacak" satırı; dokununca tam ekran açılır, − / + ya da dokunarak 3 kata kadar büyütülür, iki yönde kaydırılır. Kaydetmeden "Görüntüyü saklama" denebilir.
+- Kayıtlı işlemi açınca "Fiş görüntüsü" satırı; görüntü yalnızca o an veritabanından okunur (işlem listesi görüntüleri belleğe almaz). "Fiş görüntüsünü sil" yalnızca görüntüyü siler, işlem kalır. İşlem silinince görüntü de silinir (`ON DELETE CASCADE`).
+- Listede fişli işlemin adının yanında küçük fiş simgesi.
+- Şifreli yedeğe görüntüler de girer; eski yedeklerde tablo yoksa boş sayılır.
 - Türkçe harf basamayan etiketlerde ("CEKIRDEGI", "KIYMA") ünlü uyumuna göre i/ı seçilir: "Cekirdegi", "Kıyma".
 - Tarih: "TARİH" satırı öncelikli; gelecekteki, 2 yıldan eski ve geçersiz tarih alınmaz. İşyeri: üstteki ilk anlamlı satır (adres, vergi no, telefon atlanır; "A.Ş., LTD, TİC." kesilir); POS slibinde banka adı atlanıp "ÜYE İŞYERİ" alınır.
 - Kategori: önce aynı nota daha önce verdiğin kategori, yoksa kelimeler (MOTORİN → Akaryakıt, ECZANE → Sağlık, MİGROS/BİM/A101 → Market…).
@@ -154,7 +164,7 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 
 | Ne | Nerede | Nasıl |
 |---|---|---|
-| Hesaplar ve işlemler | `akce.db` (SQLite) | **SQLCipher** ile şifreli. Tutarlar kuruş cinsinden tam sayı. Şema sürümü `PRAGMA user_version` ile (şu an 11: v3 transfer için `to_account_id`, v4 kartta `statement_day` ve `due_day`, v5 işlemde `installments`, v6 `recurring` tablosu, v7 `budgets` tablosu, v8 `settings` tablosu, v9 işlemde `paid_installments`, v10 `categories` tablosu, v11 işlemde `seller_id` ve `doc_id`). Geçişler tek işlemde yapılır, yarım kalmaz. Yabancı anahtarlar açık. |
+| Hesaplar ve işlemler | `akce.db` (SQLite) | **SQLCipher** ile şifreli. Tutarlar kuruş cinsinden tam sayı. Şema sürümü `PRAGMA user_version` ile (şu an 12: v3 transfer için `to_account_id`, v4 kartta `statement_day` ve `due_day`, v5 işlemde `installments`, v6 `recurring` tablosu, v7 `budgets` tablosu, v8 `settings` tablosu, v9 işlemde `paid_installments`, v10 `categories` tablosu, v11 işlemde `seller_id` ve `doc_id`, v12 `receipt_photos` tablosu: fiş görüntüsü). Geçişler tek işlemde yapılır, yarım kalmaz. Yabancı anahtarlar açık. |
 | Veritabanı anahtarı | Güvenli kasa (Android Keystore) | İlk açılışta rastgele 256 bit; yalnızca bu cihazda, cihaz kilidi açıkken okunur. |
 | PIN | Güvenli kasa | Düz metin değil, tuzlanmış SHA-256 özeti. |
 | Yanlış PIN | Güvenli kasa | 5 yanlıştan sonra 30 sn bekleme, her yeni yanlışta iki katı (en çok 15 dk). Uygulamayı kapatıp açmak sayacı sıfırlamaz. |

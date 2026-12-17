@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { AppState as RNAppState } from 'react-native';
 
 import { deleteAccount, insertAccount, listAccounts, updateAccount, type Account, type AccountEdit } from '@/storage/accounts';
+import { deleteReceiptPhoto, getReceiptPhoto, saveReceiptPhoto } from '@/storage/receipt-photos';
 import { deleteTransaction, insertTransaction, listTransactions, updateTransaction, type Transaction } from '@/storage/transactions';
 import { authenticateBiometric, biometricAvailable } from '@/storage/biometric';
 import { listBudgets, replaceBudgets, type Budget } from '@/storage/budgets';
@@ -16,6 +17,7 @@ import { cancelAll as cancelAllNotifications, notifyNow, syncReminders } from '@
 import { DB_VERSION, openDb, wipeDb } from '@/storage/db';
 import { dumpDb, restoreDb } from '@/storage/backup';
 import type { BackupPayload } from '@/lib/backup';
+import type { ReceiptPhoto } from '@/ocr/ocr';
 import { clearPin, getBiometricPref, hasPin, resetFailures, savePin, setBiometricPref, verifyPin, type VerifyResult } from '@/storage/pin';
 import { DEFAULT_SETTINGS, loadMeta, loadSettings, saveMeta, saveSetting, type Settings } from '@/storage/settings';
 
@@ -47,8 +49,14 @@ type Ctx = {
   addAccount: (a: Omit<Account, 'id'>) => Promise<void>;
   updateAccount: (a: AccountEdit) => Promise<void>;
   deleteAccount: (id: string) => Promise<void>;
-  /** `repeatMonthly`: aynı gün her ay tekrarlanacak bir kural da açar (bu işlem ilk tekrar sayılır). */
-  addTransaction: (t: Omit<Transaction, 'id' | 'createdAt'>, opts?: { repeatMonthly?: boolean }) => Promise<void>;
+  /**
+   * `repeatMonthly`: aynı gün her ay tekrarlanacak bir kural da açar (bu işlem ilk tekrar sayılır).
+   * `photo`: fişin küçültülmüş görüntüsü, işlemle birlikte veritabanına yazılır.
+   */
+  addTransaction: (t: Omit<Transaction, 'id' | 'createdAt'>, opts?: { repeatMonthly?: boolean; photo?: ReceiptPhoto | null }) => Promise<void>;
+  /** İşlemin fiş görüntüsü (yoksa null). */
+  receiptPhoto: (txId: string) => Promise<ReceiptPhoto | null>;
+  removeReceiptPhoto: (txId: string) => Promise<void>;
   updateRecurring: (r: RecurringRule) => Promise<void>;
   deleteRecurring: (id: string) => Promise<void>;
   updateTransaction: (t: Transaction) => Promise<void>;
@@ -243,6 +251,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     addTransaction: async (tx, opts) => {
       if (!db) return;
       const saved = await insertTransaction(db, tx);
+      if (opts?.photo) {
+        // Görüntü yazılamazsa (çok büyük, bozuk) işlem yine kayıtlı kalır.
+        await saveReceiptPhoto(db, saved.id, opts.photo)
+          .then(() => (saved.hasPhoto = true))
+          .catch((e) => console.warn('[Akçe] fiş görüntüsü kaydedilemedi', e));
+      }
       setTransactions((prev) => [saved, ...prev]);
       // Bütçe eşiği (%80 ya da limit) bu işlemle geçildiyse bir kez haber ver.
       if (settings.notifyBudget && budgets.length > 0 && tx.kind === 'gider') {
@@ -280,6 +294,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       if (!db) return;
       await updateTransaction(db, tx);
       setTransactions((prev) => prev.map((t) => (t.id === tx.id ? tx : t)));
+    },
+    receiptPhoto: async (txId) => (db ? getReceiptPhoto(db, txId) : null),
+    removeReceiptPhoto: async (txId) => {
+      if (!db) return;
+      await deleteReceiptPhoto(db, txId);
+      setTransactions((prev) => prev.map((t) => (t.id === txId ? { ...t, hasPhoto: false } : t)));
     },
     deleteTransaction: async (id) => {
       if (!db) return;

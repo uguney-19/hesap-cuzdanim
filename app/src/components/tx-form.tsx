@@ -7,6 +7,7 @@ import { IconPaths, LineIcon } from '@/components/line-icon';
 import { MonthCalendar } from '@/components/month-calendar';
 import { AppText, Button, Toggle } from '@/components/ui';
 import { QrScanner } from '@/components/qr-scanner';
+import { ReceiptPhotoThumb, ReceiptPhotoViewer } from '@/components/receipt-photo-viewer';
 import { useReceiptScan, type ScanGuess, type ScanResult, type ScanSource } from '@/hooks/use-receipt-scan';
 import { useCategories } from '@/hooks/use-categories';
 import { Colors, Fonts, Radius } from '@/constants/theme';
@@ -27,7 +28,7 @@ import {
   type TxKind,
 } from '@/lib/ledger';
 import { useMoney } from '@/hooks/use-money';
-import { ocrAvailable } from '@/ocr/ocr';
+import { ocrAvailable, type ReceiptPhoto } from '@/ocr/ocr';
 import { useAppState, type Account, type Transaction } from '@/state/app-state';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', 'sil'];
@@ -55,7 +56,7 @@ export type TxFormPreset = { kind?: TxKind; accountId?: string; toId?: string };
 export function TxForm({ editing, preset }: { editing?: Transaction; preset?: TxFormPreset }) {
   const { categoryById, of: categoriesOf } = useCategories();
   const { formatTL } = useMoney();
-  const { accounts, transactions, addTransaction, updateTransaction, deleteTransaction, allowLeave } = useAppState();
+  const { accounts, transactions, addTransaction, updateTransaction, deleteTransaction, allowLeave, receiptPhoto, removeReceiptPhoto } = useAppState();
   const today = localDate();
   const tDefaults = transferDefaults(transactions, accounts);
   const valid = (id?: string | null) => (id && accounts.some((a) => a.id === id) ? id : undefined);
@@ -96,6 +97,11 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
   // Fotoğraftan okunan ham yazı: yanlış okuma olursa kullanıcı paylaşıp bildirebilsin.
   const [scanRaw, setScanRaw] = useState<string | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
+  // Fişin küçültülmüş görüntüsü: yeni işlemde kaydedilince veritabanına yazılır; düzenlemede kayıtlı olan gösterilir.
+  const [photo, setPhoto] = useState<ReceiptPhoto | null>(null);
+  const [hasSavedPhoto, setHasSavedPhoto] = useState(!!editing?.hasPhoto);
+  const [savedPhoto, setSavedPhoto] = useState<ReceiptPhoto | null>(null);
+  const [viewer, setViewer] = useState(false);
   // Karekoddan gelen satıcı ve belge kimliği kayda yazılır (aynı fatura iki kez eklenmesin, işyeri hatırlansın).
   const [scanMeta, setScanMeta] = useState<{ sellerId: string | null; docId: string | null } | null>(null);
   const [dupe, setDupe] = useState<{ guess: ScanGuess; prev: Transaction } | null>(null);
@@ -175,7 +181,10 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
     setScanError(null);
     setDupe(null);
     const r = await scanPhoto(source);
-    if (r) setScanRaw(r.raw || null);
+    if (r) {
+      setScanRaw(r.raw || null);
+      setPhoto(r.photo ?? null);
+    }
     setScanError(handleResult(r));
   };
   const shareRaw = () => {
@@ -189,6 +198,7 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
     setQrOpen(false);
     setScanError(null);
     setScanRaw(null);
+    setPhoto(null);
     return handleResult(r);
   };
 
@@ -216,9 +226,22 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
       paidInstallments: transfer ? 0 : paidInstallments,
       ...(editing ? {} : { sellerId: transfer ? null : (scanMeta?.sellerId ?? null), docId: transfer ? null : (scanMeta?.docId ?? null) }),
     };
-    if (editing) await updateTransaction({ ...editing, ...data });
-    else await addTransaction(data, { repeatMonthly: canRepeat && repeat });
+    if (editing) await updateTransaction({ ...editing, ...data, hasPhoto: hasSavedPhoto });
+    else await addTransaction(data, { repeatMonthly: canRepeat && repeat, photo: transfer ? null : photo });
     router.back();
+  };
+
+  const openPhoto = () => {
+    setViewer(true);
+    if (editing && !savedPhoto) void receiptPhoto(editing.id).then(setSavedPhoto);
+  };
+  const dropPhoto = async () => {
+    setViewer(false);
+    if (editing) {
+      await removeReceiptPhoto(editing.id);
+      setHasSavedPhoto(false);
+      setSavedPhoto(null);
+    } else setPhoto(null);
   };
 
   const remove = async () => {
@@ -289,6 +312,10 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
               <AppText style={styles.rawLinkText}>Okunan yazıyı paylaş</AppText>
             </Pressable>
           )}
+          {!editing && !!photo && !transfer && (
+            <ReceiptPhotoThumb photo={photo} label="Fiş görüntüsü işlemle birlikte saklanacak" onPress={openPhoto} />
+          )}
+          {!!editing && hasSavedPhoto && <ReceiptPhotoThumb photo={savedPhoto} label="Fiş görüntüsü" onPress={openPhoto} />}
           {canRepeat && repeat && (
             <AppText style={styles.perInstall}>Her ayın {Number(date.slice(8, 10))}. günü otomatik eklenecek</AppText>
           )}
@@ -506,6 +533,13 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
           )}
         </View>
       </KeyboardAvoidingView>
+      <ReceiptPhotoViewer
+        visible={viewer}
+        photo={editing ? savedPhoto : photo}
+        onClose={() => setViewer(false)}
+        onDelete={dropPhoto}
+        deleteLabel={editing ? 'Fiş görüntüsünü sil' : 'Görüntüyü saklama'}
+      />
       {canScan && QR_LIVE && <QrScanner visible={qrOpen} onClose={() => setQrOpen(false)} onRead={onQrRead} beforePermission={allowLeave} />}
     </SafeAreaView>
   );

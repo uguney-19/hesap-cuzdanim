@@ -27,6 +27,7 @@ const payload: B.BackupPayload = {
       },
     ],
     categories: [{ id: 'k-1', kind: 'gider', label: 'Kedi', icon: 'M0 0', archived: 0, created_at: '2026-12-01T00:00:00Z' }],
+    receipt_photos: [{ tx_id: 't1', mime: 'image/jpeg', width: 600, height: 1600, data: '/9j/4AAQSkZJRg==', created_at: '2026-06-10T10:00:01Z' }],
     recurring: [],
     budgets: [{ category: 'market', limit_kurus: 8_000_00 }],
     settings: [{ key: 'hideAmounts', value: '1' }],
@@ -77,6 +78,9 @@ test('payload validation and password rules', () => {
   // v9 yedeğinde kategoriler tablosu yok: boş sayılır.
   const { categories: _c, ...old } = payload.tables;
   assert.deepEqual(B.validatePayload({ ...payload, schema: 9, tables: old } as never, 10).tables.categories, []);
+  // v12 öncesi yedekte fiş görüntüleri yok: boş sayılır.
+  const { receipt_photos: _p, ...noPhotos } = payload.tables;
+  assert.deepEqual(B.validatePayload({ ...payload, schema: 11, tables: noPhotos } as never, 12).tables.receipt_photos, []);
   assert.throws(() => B.validatePayload({ ...payload, tables: { ...payload.tables, accounts: 'x' } } as never, 9), { code: 'bozuk' });
   assert.throws(() => B.validatePayload({ ...payload, app: 'baska' } as never, 9), { code: 'bozuk' });
   assert.equal(B.passwordProblem('kisa'), 'En az 8 karakter olmalı.');

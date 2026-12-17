@@ -9,9 +9,11 @@ export type Transaction = LedgerTx & {
   sellerId?: string | null;
   /** Karekoddan eklenen işlemde belgenin ETTN'si (aynı fatura iki kez eklenmesin). */
   docId?: string | null;
+  /** Fiş görüntüsü kayıtlı mı (görüntünün kendisi ayrı tabloda, gerektiğinde okunur). */
+  hasPhoto?: boolean;
 };
 
-type Row = { id: string; account_id: string; to_account_id: string | null; kind: TxKind; amount_kurus: number; category: string; note: string | null; date: string; created_at: string; installments: number; paid_installments: number; seller_id: string | null; doc_id: string | null };
+type Row = { id: string; account_id: string; to_account_id: string | null; kind: TxKind; amount_kurus: number; category: string; note: string | null; date: string; created_at: string; installments: number; paid_installments: number; seller_id: string | null; doc_id: string | null; has_photo?: number };
 
 const fromRow = (r: Row): Transaction => ({
   id: r.id,
@@ -27,10 +29,12 @@ const fromRow = (r: Row): Transaction => ({
   paidInstallments: r.paid_installments ?? 0,
   sellerId: r.seller_id ?? null,
   docId: r.doc_id ?? null,
+  hasPhoto: !!r.has_photo,
 });
 
 export async function listTransactions(db: SQLiteDatabase): Promise<Transaction[]> {
-  const rows = await db.getAllAsync<Row>('SELECT * FROM transactions ORDER BY date DESC, created_at DESC');
+  const rows = await db.getAllAsync<Row>(`SELECT t.*, EXISTS (SELECT 1 FROM receipt_photos p WHERE p.tx_id = t.id) AS has_photo
+     FROM transactions t ORDER BY t.date DESC, t.created_at DESC`);
   return rows.map(fromRow);
 }
 
