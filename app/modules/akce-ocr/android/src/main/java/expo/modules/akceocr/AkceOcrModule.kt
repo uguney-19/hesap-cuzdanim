@@ -8,6 +8,7 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.util.Base64
+import android.view.WindowManager
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import com.google.mlkit.vision.barcode.BarcodeScanner
@@ -126,6 +127,15 @@ class AkceOcrModule : Module() {
       gray.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(30, 95), out)
       gray.recycle()
       mapOf("data" to Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP), "width" to w, "height" to h)
+    }
+
+    /** Ekran görüntüsü engeli (Akçe ayarı). Pencere bayrağı ana iş parçacığında değişir. */
+    Function("setSecure") { on: Boolean ->
+      val activity = appContext.currentActivity ?: return@Function
+      activity.runOnUiThread {
+        if (on) activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+      }
     }
 
     OnDestroy {

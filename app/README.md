@@ -141,6 +141,14 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 - Arka planda ayarlanan süreden (varsayılan 5 dk) uzun kalınca kilitlenir ve bellekteki veri bırakılır. Uygulamanın kendi açtığı paylaşım, dosya seçici, bildirim izni ve telefon ayarları ekranlarında 15 dakikaya kadar kilitlenmez (`allowLeave`).
 - Parmak izi her kilitte yalnız bir kez kendiliğinden sorulur; aynı anda iki sistem istemi açılmaz.
 
+### Yedek hatırlatması (`src/lib/backup-reminder.ts`)
+
+- En az 20 işlem varken hiç yedek yoksa ya da son yedek 30 günden eskiyse ana sayfada "Yedek zamanı" kartı: "Şifreli yedek al" ya da "Sonra" (14 gün susar; tarih veritabanında `backupSnoozeUntil`). Bildirim değil.
+
+### Ekran görüntüsünü engelle
+
+- Ayarlar → Güvenlik (yalnızca Android). Açıkken Akçe'de ekran görüntüsü ve ekran kaydı alınamaz, son uygulamalar listesinde içerik boş görünür (`FLAG_SECURE`, `AkceOcr.setSecure`). Varsayılan kapalı. Kilit açılıp ayarlar yüklenince uygulanır.
+
 ### Tutarları gizle
 
 - Ayarlardan ya da ana sayfadaki göz simgesinden. Açıkken ekrandaki bütün tutarlar ve içgörü cümlelerindeki tutarlar "••• ₺" görünür; yüzdeler ve grafikler kalır. Girdi kutularında (düzenleme) gerçek tutar görünür.
@@ -204,6 +212,5 @@ cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
 
 ## Henüz olmayanlar
 
-- Otomatik yedek hatırlatması.
 - iOS'ta fiş fotoğrafından okuma (Vision). Karekod okuma iOS'ta çalışacak şekilde yazıldı ama denenmedi.
 - Hazır kategorileri gizleme.

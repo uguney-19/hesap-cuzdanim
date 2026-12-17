@@ -11,6 +11,8 @@ export type Settings = {
   autoLockMin: number;
   /** Ana sayfadaki net durumdan kart borcu düşülsün mü (kapalıysa "Eldeki para"). */
   netIncludesCards: boolean;
+  /** Ekran görüntüsü ve ekran kaydı engellensin; son uygulamalar listesinde de içerik görünmez (Android FLAG_SECURE). */
+  blockScreenshots: boolean;
 };
 
 export const AUTO_LOCK_OPTIONS = [0, 1, 5, 15] as const;
@@ -23,6 +25,7 @@ export const DEFAULT_SETTINGS: Settings = {
   notifyDaily: true,
   autoLockMin: 5,
   netIncludesCards: true,
+  blockScreenshots: false,
 };
 
 export async function loadSettings(db: SQLiteDatabase): Promise<Settings> {
@@ -49,7 +52,7 @@ export async function saveSetting<K extends keyof Settings>(db: SQLiteDatabase, 
 }
 
 /** Açık/kapalı olmayan küçük kayıtlar (son yedek zamanı gibi); aynı tabloda. */
-export type MetaKey = 'lastBackupAt';
+export type MetaKey = 'lastBackupAt' | 'backupSnoozeUntil';
 
 export async function loadMeta(db: SQLiteDatabase, key: MetaKey): Promise<string | null> {
   return (await db.getFirstAsync<{ value: string }>('SELECT value FROM settings WHERE key = ?', key))?.value ?? null;

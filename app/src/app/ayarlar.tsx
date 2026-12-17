@@ -9,6 +9,7 @@ import { RequireUnlocked } from '@/components/guards';
 import { useCsvExport } from '@/hooks/use-csv-export';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { AppText, Toggle } from '@/components/ui';
+import { secureWindowAvailable } from '@/ocr/secure-window';
 import { Colors, Fonts, Radius } from '@/constants/theme';
 import { CARD_HOUR, DAILY_HOUR } from '@/lib/reminders';
 import { AUTO_LOCK_OPTIONS } from '@/storage/settings';
@@ -100,8 +101,17 @@ function Settings() {
             sub="Bakiyeler ve tutarlar ••• görünür. Ana sayfadaki göz simgesiyle de açılıp kapanır."
             value={settings.hideAmounts}
             onChange={setHideAmounts}
-            last
+            last={!secureWindowAvailable}
           />
+          {secureWindowAvailable && (
+            <ToggleRow
+              title="Ekran görüntüsünü engelle"
+              sub="Akçe açıkken ekran görüntüsü ve ekran kaydı alınamaz; son uygulamalar listesinde içerik görünmez."
+              value={settings.blockScreenshots}
+              onChange={(v) => updateSetting('blockScreenshots', v)}
+              last
+            />
+          )}
         </Section>
 
         <Section label="KATEGORİLER">

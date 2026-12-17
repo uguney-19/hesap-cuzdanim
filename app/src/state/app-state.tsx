@@ -18,6 +18,8 @@ import { DB_VERSION, openDb, wipeDb } from '@/storage/db';
 import { dumpDb, restoreDb } from '@/storage/backup';
 import type { BackupPayload } from '@/lib/backup';
 import type { ReceiptPhoto } from '@/ocr/ocr';
+import { setSecureWindow } from '@/ocr/secure-window';
+import { snoozeDate } from '@/lib/backup-reminder';
 import { clearPin, getBiometricPref, hasPin, resetFailures, savePin, setBiometricPref, verifyPin, type VerifyResult } from '@/storage/pin';
 import { DEFAULT_SETTINGS, loadMeta, loadSettings, saveMeta, saveSetting, type Settings } from '@/storage/settings';
 
@@ -87,6 +89,9 @@ type Ctx = {
   /** Yedeklenecek bütün satırlar. Şifreleme ekranda yapılır. */
   backupPayload: () => Promise<BackupPayload>;
   markBackedUp: (at: string) => Promise<void>;
+  /** Yedek hatırlatması "Sonra" dendiyse bu tarihe (YYYY-AA-GG) kadar susar. */
+  backupSnoozeUntil: string | null;
+  snoozeBackup: () => Promise<void>;
   /** Kullanıcının eklediği kategoriler (gizlenenler dahil). Ekranlarda `useCategories()` ile. */
   customCategories: Category[];
   addCategory: (c: { kind: EntryKind; label: string; icon: string }) => Promise<Category | null>;
@@ -114,8 +119,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [biometricSupported, setBiometricSupported] = useState(false);
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
+  const [backupSnoozeUntil, setBackupSnoozeUntil] = useState<string | null>(null);
   const [customCategories, setCustomCategories] = useState<Category[]>([]);
   useEffect(() => setCategoryRegistry(customCategories), [customCategories]);
+  // Ekran görüntüsü engeli: ayar veritabanından yüklenince (kilit açılınca) uygulanır.
+  useEffect(() => setSecureWindow(settings.blockScreenshots), [settings.blockScreenshots]);
   const backgroundAt = useRef<number | null>(null);
   const leaveAllowed = useRef(false);
   const autoLockMs = useRef(DEFAULT_SETTINGS.autoLockMin * 60_000);
@@ -197,6 +205,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setBudgets(await listBudgets(db));
     setSettings(await loadSettings(db));
     setLastBackupAt(await loadMeta(db, 'lastBackupAt'));
+    setBackupSnoozeUntil(await loadMeta(db, 'backupSnoozeUntil'));
     setCustomCategories(await listCategories(db));
   }, [db]);
 
@@ -350,6 +359,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       setSettings(DEFAULT_SETTINGS);
       setBiometric(false);
       setLastBackupAt(null);
+      setBackupSnoozeUntil(null);
       setCustomCategories([]);
       // Yeni, boş ve yeni anahtarla şifreli veritabanı.
       const opened = await openDb();
@@ -366,6 +376,13 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       if (!db) return;
       await saveMeta(db, 'lastBackupAt', at);
       setLastBackupAt(at);
+    },
+    backupSnoozeUntil,
+    snoozeBackup: async () => {
+      if (!db) return;
+      const until = snoozeDate(localDate());
+      await saveMeta(db, 'backupSnoozeUntil', until);
+      setBackupSnoozeUntil(until);
     },
     customCategories,
     addCategory: async (c) => {

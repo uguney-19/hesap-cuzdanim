@@ -13,6 +13,7 @@ import { bestCardToday, cardCycle, daysBetween, relativeDays } from '@/lib/card'
 import { localDate, longDate, monthKey, monthName, monthTotals, newestFirst, worth } from '@/lib/ledger';
 import { useMoney } from '@/hooks/use-money';
 import { useAppState } from '@/state/app-state';
+import { backupReminder, backupReminderText } from '@/lib/backup-reminder';
 
 const BUDGET_COLOR: Record<BudgetState, string> = { rahat: Colors.accent, yaklasti: Colors.warning, asti: Colors.expense };
 const openBudget = () => router.push({ pathname: '/planla', params: { gorunum: 'butce', t: String(Date.now()) } });
@@ -22,7 +23,7 @@ const whenText = (days: number) => (days === 0 ? 'Bugün' : days === 1 ? 'Yarın
 export default function AnaSayfa() {
   const { categoryById } = useCategories();
   const { formatTL, tl } = useMoney();
-  const { accounts, transactions, recurring, budgets, encrypted, settings, setHideAmounts } = useAppState();
+  const { accounts, transactions, recurring, budgets, encrypted, settings, setHideAmounts, lastBackupAt, backupSnoozeUntil, snoozeBackup } = useAppState();
   const month = monthKey(localDate());
   const totals = monthTotals(transactions, month);
   const w = worth(accounts, transactions);
@@ -46,6 +47,7 @@ export default function AnaSayfa() {
     .sort((a, b) => a.date.localeCompare(b.date));
 
   const budget = budgets.length > 0 ? summarize(budgets, transactions, month, today) : null;
+  const backupDue = backupReminder(today, transactions.length, lastBackupAt, backupSnoozeUntil);
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
@@ -137,6 +139,21 @@ export default function AnaSayfa() {
               <LineIcon d={IconPaths.sag} size={16} color={Colors.accent} />
             </Pressable>
           )
+        )}
+
+        {backupDue && (
+          <View style={styles.backupCard} accessibilityRole="summary">
+            <AppText style={styles.backupTitle}>Yedek zamanı</AppText>
+            <AppText style={styles.cardSub}>{backupReminderText(backupDue)}</AppText>
+            <View style={styles.backupRow}>
+              <Pressable accessibilityRole="button" onPress={() => router.push('/yedek-al')} style={styles.backupBtn}>
+                <AppText style={styles.backupBtnText}>Şifreli yedek al</AppText>
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Yedek hatırlatmasını 14 gün ertele" onPress={snoozeBackup} style={styles.backupLater}>
+                <AppText style={styles.backupLaterText}>Sonra</AppText>
+              </Pressable>
+            </View>
+          </View>
         )}
 
         {upcoming.length + upcomingRecurring.length > 0 && (
@@ -273,5 +290,12 @@ const styles = StyleSheet.create({
   budgetTrack: { height: 8, borderRadius: 4, backgroundColor: Colors.line, overflow: 'hidden' },
   budgetFill: { height: 8, borderRadius: 4 },
   budgetPrompt: { minHeight: 48, paddingHorizontal: 16, borderRadius: Radius.card, backgroundColor: Colors.surface1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  backupCard: { padding: 16, borderRadius: Radius.card, backgroundColor: Colors.surface1, borderWidth: 1, borderColor: Colors.warning, gap: 6 },
+  backupTitle: { fontFamily: Fonts.semibold, fontSize: 15 },
+  backupRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
+  backupBtn: { height: 40, paddingHorizontal: 16, borderRadius: Radius.button, backgroundColor: Colors.accent, justifyContent: 'center' },
+  backupBtnText: { fontFamily: Fonts.bold, fontSize: 14, color: Colors.onAccent },
+  backupLater: { height: 40, paddingHorizontal: 14, justifyContent: 'center' },
+  backupLaterText: { fontFamily: Fonts.semibold, fontSize: 14, color: Colors.textSecondary },
   budgetPromptText: { fontFamily: Fonts.semibold, fontSize: 15, color: Colors.accent },
 });
