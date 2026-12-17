@@ -145,7 +145,7 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
       setShowAll(!recentCategories(transactions, k, cats, 6).includes(g.category!));
     }
     setScanMeta(g.from === 'karekod' ? { sellerId: g.sellerId, docId: g.docId } : null);
-    const found = [g.date && 'tarih', g.note && (g.from === 'karekod' ? 'not' : 'işyeri'), catOk && 'kategori'].filter(Boolean);
+    const found = [g.date && 'tarih', g.note && 'açıklama', catOk && 'kategori'].filter(Boolean);
     const list = `tutar${found.length ? `, ${found.join(', ')}` : ''}`;
     setScanNote(
       g.from === 'karekod'

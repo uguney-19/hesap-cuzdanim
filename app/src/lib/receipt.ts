@@ -8,16 +8,22 @@
  *   bu yüzden satırlar önce aynı yükseklikte olanlar birleştirilerek sıralanır.
  */
 
-export type OcrLine = { text: string; left: number; top: number; right: number; bottom: number };
+/** angle: satırın eğimi (derece, saat yönü artı); fotoğraf eğik çekildiyse satırlar buna göre düzeltilir. */
+export type OcrLine = { text: string; left: number; top: number; right: number; bottom: number; angle?: number };
 
 export type ReceiptGuess = {
   amountKurus: number | null;
   date: string | null;
   merchant: string | null;
+  /** Açıklama: "Firma - Ürün - 1,25 kg" ya da "Firma - Ürün 1, Ürün 2 +3 ürün". */
+  note: string | null;
+  items: ReceiptItem[];
   category: string | null;
   /** yüksek: toplam etiketi bulundu ve ödeme satırı doğruluyor; orta: etiket bulundu; düşük: tahmin. */
   confidence: 'yuksek' | 'orta' | 'dusuk' | null;
 };
+
+export type ReceiptItem = { name: string; qty: string | null };
 
 /** Büyük harf, Türkçe harfler sadeleşmiş: "Kredi Kartı" → "KREDI KARTI". Karşılaştırma için. */
 export function foldUpper(s: string): string {
@@ -36,28 +42,44 @@ export function foldUpper(s: string): string {
     .replace(/[ÔÒÓ]/g, 'O');
 }
 
-/** Aynı yükseklikteki satırları (etiket solda, tutar sağda) tek satırda birleştirir; yukarıdan aşağı sıralı. */
+/** Ortanca değer. */
+function median(xs: number[]): number {
+  const a = [...xs].sort((x, y) => x - y);
+  return a.length ? a[Math.floor(a.length / 2)] : 0;
+}
+
+/**
+ * Aynı yükseklikteki satırları (etiket solda, tutar sağda) tek satırda birleştirir; yukarıdan aşağı sıralı.
+ * Fotoğraf eğikse önce satırların ortanca eğimi kadar geri döndürülür: yoksa sağdaki tutar alt satıra kayar.
+ */
 export function groupRows(lines: OcrLine[]): string[] {
   const clean = lines.filter((l) => l.text.trim() !== '');
   const hasBoxes = clean.some((l) => l.bottom > l.top);
   if (!hasBoxes) return clean.map((l) => l.text.trim());
-  const sorted = [...clean].sort((a, b) => a.top + a.bottom - (b.top + b.bottom));
-  const rows: { cy: number; h: number; items: OcrLine[] }[] = [];
-  for (const l of sorted) {
-    const cy = (l.top + l.bottom) / 2;
-    const h = Math.max(1, l.bottom - l.top);
-    const row = rows.find((r) => Math.abs(r.cy - cy) <= 0.5 * Math.min(h, r.h));
+  const angles = clean.filter((l) => typeof l.angle === 'number' && Number.isFinite(l.angle)).map((l) => l.angle!);
+  const theta = (Math.max(-30, Math.min(30, median(angles))) * Math.PI) / 180;
+  const cos = Math.cos(theta);
+  const sin = Math.sin(theta);
+  const pts = clean.map((l) => {
+    const x = (l.left + l.right) / 2;
+    const y = (l.top + l.bottom) / 2;
+    return { l, x: x * cos + y * sin, cy: -x * sin + y * cos, h: Math.max(1, l.bottom - l.top) * Math.max(0.5, cos) };
+  });
+  pts.sort((a, b) => a.cy - b.cy);
+  const rows: { cy: number; h: number; items: typeof pts }[] = [];
+  for (const p of pts) {
+    const row = rows.find((r) => Math.abs(r.cy - p.cy) <= 0.5 * Math.min(p.h, r.h));
     if (row) {
-      row.items.push(l);
-      row.cy = (row.cy * (row.items.length - 1) + cy) / row.items.length;
-    } else rows.push({ cy, h, items: [l] });
+      row.items.push(p);
+      row.cy = (row.cy * (row.items.length - 1) + p.cy) / row.items.length;
+    } else rows.push({ cy: p.cy, h: p.h, items: [p] });
   }
   return rows
     .sort((a, b) => a.cy - b.cy)
     .map((r) =>
       r.items
-        .sort((a, b) => a.left - b.left)
-        .map((i) => i.text.trim())
+        .sort((a, b) => a.x - b.x)
+        .map((i) => i.l.text.trim())
         .join('  '),
     );
 }
@@ -68,7 +90,10 @@ const DATE_RE = /(^|[^\d])(\d{1,2})\s?[./-]\s?(\d{1,2})\s?[./-]\s?(\d{4}|\d{2})(
 const AMOUNT_RE = /(\*)?\s?((?:\d{1,3}(?:[.' ]\d{3})+|\d{1,7})\s?[,.]\s?\d{2})(?![.,]?\d)/g;
 const MAX_KURUS = 1_000_000_00;
 
-export type Amount = { kurus: number; star: boolean };
+/** unit: birim fiyat ("32,15 LT X 45,90", "29,90 TL/KG", "BİRİM FİYAT 45,90"): asla toplam sayılmaz. */
+export type Amount = { kurus: number; star: boolean; unit: boolean };
+
+const UNIT_ROW = /BIRIM|B\.\s*FIYAT|FIYATI|FIYAT\s*:|LT\s*FIYAT/;
 
 /** Satırdaki tutarlar. Tarih ve saat önce silinir ("15.12.2026" tutar sanılmasın). */
 export function amountsIn(row: string): Amount[] {
@@ -80,12 +105,26 @@ export function amountsIn(row: string): Amount[] {
     .replace(/(\d[.,]?)[Oo]/g, (_, a: string) => `${a}0`)
     .replace(/[Oo](?=\d)/g, '0');
   const out: Amount[] = [];
+  const unitRow = UNIT_ROW.test(foldUpper(fixed));
   for (const m of fixed.matchAll(AMOUNT_RE)) {
     const raw = m[2].replace(/\s/g, '');
     const dec = raw.slice(-2);
     const int = raw.slice(0, -3).replace(/[.' ]/g, '');
     const kurus = Number(int) * 100 + Number(dec);
-    if (Number.isFinite(kurus) && kurus > 0 && kurus <= MAX_KURUS) out.push({ kurus, star: !!m[1] });
+    if (!Number.isFinite(kurus) || kurus <= 0 || kurus > MAX_KURUS) continue;
+    const star = !!m[1];
+    const at = m.index ?? 0;
+    const before = fixed.slice(Math.max(0, at - 4), at);
+    const after = fixed.slice(at + m[0].length, at + m[0].length + 10);
+    // "32,15 LT", "1,25 KG": miktar, tutar değil.
+    if (!star && /^\s*(KG|KGR|GR|G|LT|L|ML|AD|ADET|LITRE)\b/i.test(after)) continue;
+    const unit =
+      !star &&
+      (/[Xx×@]\s*$/.test(before) ||
+        /^\s*(TL|₺)?\s*\/\s*[A-Za-zİıŞşĞğÜüÖöÇç]/.test(after) ||
+        /^\s*(TL|₺)?\s*(\/|PER\b)/i.test(after) ||
+        unitRow);
+    out.push({ kurus, star, unit });
   }
   return out;
 }
@@ -115,7 +154,7 @@ function labelScore(folded: string): number {
 
 export function findTotal(rows: string[]): { kurus: number; confidence: 'yuksek' | 'orta' | 'dusuk' } | null {
   const folded = rows.map(foldUpper);
-  const amounts = rows.map(amountsIn);
+  const amounts = rows.map((r) => amountsIn(r).filter((a) => !a.unit));
   let best: { score: number; kurus: number; row: number } | null = null;
   folded.forEach((f, i) => {
     const score = labelScore(f);
@@ -123,12 +162,14 @@ export function findTotal(rows: string[]): { kurus: number; confidence: 'yuksek'
     // Tutar aynı satırda yoksa bir alttakine bak (etiket üstte, tutar altta basılmış olabilir).
     let a = amounts[i];
     let s = score;
-    if (a.length === 0 && i + 1 < rows.length && !labelScore(folded[i + 1])) {
+    // Alt satır başka bir kalem olmamalı: yalnızca tutar (ve TL/yıldız) içersin.
+    if (a.length === 0 && i + 1 < rows.length && !labelScore(folded[i + 1]) && (folded[i + 1].match(/[A-Z]/g) ?? []).length <= 3) {
       a = amounts[i + 1];
       s -= 5;
     }
     if (a.length === 0) return;
-    const kurus = a[a.length - 1].kurus; // satırın en sağındaki tutar
+    // Yıldızlı tutar varsa o, yoksa satırın en sağındaki.
+    const kurus = (a.filter((x) => x.star).pop() ?? a[a.length - 1]).kurus;
     if (!best || s > best.score || (s === best.score && i > best.row)) best = { score: s, kurus, row: i };
   });
   if (best) {
@@ -165,6 +206,9 @@ export function findDate(rows: string[], today: string): string | null {
 
 const SKIP_ROW =
   /^(GARANTI|AKBANK|YAPI\s*KREDI|IS\s*BANKASI|ZIRAAT|VAKIF|HALKBANK|QNB|DENIZBANK|ING|TEB|ENPARA|KUVEYT|ALBARAKA|SEKERBANK|FIS|BILGI\s*FISI|E-?ARSIV|E-?FATURA|FATURA|TARIH|SAAT|NO\b|TEL|VKN|TCKN|V\.?\s*D|VERGI|MERSIS|ADRES|HOS\s*GELDINIZ|TESEKKUR|KASIYER|KASA|POS|SATIS|MUSTERI|SIPARIS|MASA|ADISYON|WWW|HTTP)/;
+// Fişin her yerinde olabilen kayıt/iletişim satırları: işyeri adı ya da ürün değildir.
+const JUNK_ROW =
+  /KAYIT|SICIL|MERSIS|\bV\.?\s*D\b|VERGI|VKN|TCKN|\bTEL\b|TEL\s*:|TELEFON|FAKS|\bFAX\b|WWW|HTTP|\.COM|@|KASIYER|FIS\s*NO|\bZ\s*NO|\bEKU\b|\bOKC\b|BELGE|SERI\s*NO|SIRA\s*NO|TERMINAL|IS\s*YERI\s*NO|BATCH|ONAY\s*KODU|PROVIZYON|\bREF\b|MUHASEBE|ETTN|:/;
 // Adres satırı. Türkçe harfleriyle büyütülmüş satıra uygulanır: "ŞOK" market adı "SOK." (sokak) sanılmasın.
 const ADDRESS = /\b(MAH|CAD|SOK|SK|BULV|KAT|APT|PK)\b|NO\s*:|DA[İI]RE|[İI]LÇE|MAHALLES|CADDES|SOKA[KĞ]|BULVAR/;
 const COMPANY_TAIL = new Set([
@@ -206,14 +250,24 @@ export function findMerchant(rows: string[]): string | null {
     const m = foldUpper(row).match(/UYE\s*IS\s*YERI\s*(ADI)?\s*:?\s*/);
     if (m && m.index !== undefined) {
       const rest = row.slice(m.index + m[0].length).trim();
-      if (rest.length >= 2) return findMerchant([rest]);
+      // "ÜYE İŞYERİ NO: 123456" işyeri numarasıdır, adı değil.
+      const named = rest.length >= 2 && !/^(NO|NUMARA)/.test(foldUpper(rest)) ? findMerchant([rest]) : null;
+      if (named) return named;
     }
   }
   for (const row of rows.slice(0, 6)) {
     const f = foldUpper(row).trim();
     const letters = (f.match(/[A-Z]/g) ?? []).length;
     const digits = (f.match(/\d/g) ?? []).length;
-    if (letters < 3 || digits > letters || SKIP_ROW.test(f) || ADDRESS.test(row.toLocaleUpperCase('tr-TR'))) continue;
+    if (
+      letters < 3 ||
+      digits > letters ||
+      digits >= 6 ||
+      SKIP_ROW.test(f) ||
+      JUNK_ROW.test(f) ||
+      ADDRESS.test(row.toLocaleUpperCase('tr-TR'))
+    )
+      continue;
     // Tutarlı satır (TOPLAM *87,00, ürün satırı) işyeri adı değildir.
     if (amountsIn(row).length > 0) continue;
     const words = row.trim().split(/\s+/);
@@ -234,6 +288,105 @@ export function findMerchant(rows: string[]): string | null {
     if (name.length >= 2) return name;
   }
   return null;
+}
+
+// Ürün satırında olmayacaklar (toplam, vergi, ödeme, başlık).
+const NOT_ITEM =
+  /T[O0]P[L1I]AM|KDV|TUTAR|ODENECEK|NAKIT|KART|PARA\s*USTU|INDIRIM|ISKONTO|TARIH|SAAT|FIS|ADISYON|MASA|KASIYER|BAKIYE|PUAN|TESEKKUR|IADE|SATIS|POS\b/;
+// Miktar satırı: "1,250 KG X 29,90", "2 AD X 12,50", "32,15 LT X 45,90".
+const QTY_RE = /(\d+(?:[.,]\d{1,3})?)\s*(KG|KGR|GR|G|LT|L|ML|ADET|AD)\b\.?\s*[Xx×*@]/;
+const UNIT_NAME: Record<string, string> = { KG: 'kg', KGR: 'kg', GR: 'gr', G: 'gr', LT: 'lt', L: 'lt', ML: 'ml', ADET: 'adet', AD: 'adet' };
+
+function qtyText(n: string, unit: string): string {
+  const u = UNIT_NAME[foldUpper(unit)] ?? unit.toLowerCase();
+  let num = n.replace('.', ',');
+  if (num.includes(',')) num = num.replace(/0+$/, '').replace(/,$/, '');
+  return `${num} ${u}`;
+}
+
+/** Ürün adı: tutarlar, KDV oranı, yıldız atılır; kelimeler baş harf büyük, birimler küçük ("SÜT 1 LT" → "Süt 1 lt"). */
+function cleanItemName(raw: string): string {
+  const t = raw
+    .replace(AMOUNT_RE, ' ')
+    .replace(/%\s?\d{1,2}/g, ' ')
+    .replace(/[*#=_|]+/g, ' ')
+    .replace(/\b(TL|KDV)\b/gi, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => {
+      const f = foldUpper(w).replace(/\.$/, '');
+      if (UNIT_NAME[f] && w.length <= 4) return UNIT_NAME[f];
+      return w.charAt(0).toLocaleUpperCase('tr-TR') + w.slice(1).toLocaleLowerCase('tr-TR');
+    })
+    .join(' ');
+  return t.slice(0, 30).trim();
+}
+
+function nameLike(row: string): boolean {
+  const f = foldUpper(row);
+  const letters = (f.match(/[A-Z]/g) ?? []).length;
+  return (
+    letters >= 3 && !NOT_ITEM.test(f) && !JUNK_ROW.test(f) && !SKIP_ROW.test(f.trim()) && !ADDRESS.test(row.toLocaleUpperCase('tr-TR'))
+  );
+}
+
+/**
+ * Alınan ürünler, fişteki sırayla. Kalem satırı: ad + tutar ("SÜT 1 LT %1 *32,50"). Üstündeki ya da içindeki
+ * miktar ("1,250 KG X 29,90") ağırlık olarak eklenir. Akaryakıt fişindeki gibi tutarsız ad + miktar satırı da kalemdir.
+ */
+export function findItems(rows: string[]): ReceiptItem[] {
+  const items: ReceiptItem[] = [];
+  let pendingQty: string | null = null;
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const f = foldUpper(row);
+    if (labelScore(f) >= 90 || /TOPKDV|T[O0]P\s*KDV/.test(f)) break; // toplamdan sonrası ödeme/kapanış
+    const q = QTY_RE.exec(f);
+    const amounts = amountsIn(row).filter((a) => !a.unit);
+    const beforeQty = q ? row.slice(0, q.index) : row;
+    const nameHere = cleanItemName(beforeQty);
+    if (q && (f.match(/[A-Z]/g) ?? []).length - q[2].length <= 2) {
+      // Yalnızca miktar satırı. Üstündeki tutarsız ad satırı bu miktarın ürünü olabilir (akaryakıt).
+      const qty = qtyText(q[1], q[2]);
+      const prev = i > 0 ? rows[i - 1] : '';
+      const next = i + 1 < rows.length ? rows[i + 1] : '';
+      const nextIsItem = nameLike(next) && amountsIn(next).some((a) => !a.unit);
+      if (!nextIsItem && prev && nameLike(prev) && amountsIn(prev).length === 0 && items.length === 0) {
+        items.push({ name: cleanItemName(prev), qty });
+      } else pendingQty = qty;
+      continue;
+    }
+    if (amounts.length > 0 && nameLike(row) && nameHere.length >= 2) {
+      const inlineQty = q ? qtyText(q[1], q[2]) : null;
+      items.push({ name: nameHere, qty: inlineQty ?? pendingQty });
+      pendingQty = null;
+    }
+  }
+  return items;
+}
+
+/** "Migros - Süt 1 lt" · "Shell - Motorin - 32,15 lt" · "Migros - Süt, Ekmek +3 ürün". En çok 80 harf. */
+export function composeNote(merchant: string | null, items: ReceiptItem[]): string | null {
+  const one = (it: ReceiptItem) => (it.qty ? `${it.name} ${it.qty}` : it.name);
+  const head = merchant ? `${merchant} - ` : '';
+  if (items.length === 0) return merchant;
+  if (items.length === 1) {
+    const it = items[0];
+    const s = `${head}${it.name}${it.qty ? ` - ${it.qty}` : ''}`;
+    if (s.length <= 80) return s;
+  }
+  for (let k = Math.min(items.length, 3); k >= 1; k--) {
+    const more = items.length - k;
+    const s = `${head}${items.slice(0, k).map(one).join(', ')}${more > 0 ? ` +${more} ürün` : ''}`;
+    if (s.length <= 80) return s;
+  }
+  return (merchant ?? one(items[0])).slice(0, 80);
+}
+
+/** Notun işyeri kısmı ("Migros - Süt" → "Migros"): aynı işyerini tanımak için. */
+export function noteMerchant(note: string | null): string | null {
+  return note ? note.split(' - ')[0].trim() || null : null;
 }
 
 const CATEGORY_WORDS: [string, string[]][] = [
@@ -323,7 +476,7 @@ export function guessCategory(
 ): string | null {
   if (merchant) {
     const m = foldUpper(merchant).trim();
-    const prev = history.find((h) => h.note && foldUpper(h.note).trim() === m);
+    const prev = history.find((h) => h.note && foldUpper(noteMerchant(h.note)!).trim() === m);
     if (prev) return prev.category;
   }
   const hay = ` ${foldUpper([merchant ?? '', ...rows.slice(0, 25)].join(' ')).replace(/[^A-Z0-9& ]+/g, ' ')} `;
@@ -335,10 +488,13 @@ export function parseReceipt(lines: OcrLine[], today: string, history: { note: s
   const rows = groupRows(lines);
   const total = findTotal(rows);
   const merchant = findMerchant(rows);
+  const items = findItems(rows);
   return {
     amountKurus: total?.kurus ?? null,
     date: findDate(rows, today),
     merchant,
+    note: composeNote(merchant, items),
+    items,
     category: guessCategory(merchant, rows, history),
     confidence: total?.confidence ?? null,
   };

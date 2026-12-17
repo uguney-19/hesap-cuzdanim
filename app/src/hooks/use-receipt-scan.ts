@@ -3,7 +3,7 @@ import { useState } from 'react';
 
 import { localDate } from '@/lib/ledger';
 import { parseInvoiceQr, sellerMemory, type QrParse } from '@/lib/qr-invoice';
-import { parseReceipt } from '@/lib/receipt';
+import { noteMerchant, parseReceipt } from '@/lib/receipt';
 import { readImage } from '@/ocr/ocr';
 import { useAppState } from '@/state/app-state';
 
@@ -44,10 +44,10 @@ export function useReceiptScan() {
   const [busy, setBusy] = useState(false);
   const expenses = transactions.filter((t) => t.kind === 'gider');
 
-  /** Karekod metninden form verisi. extra: aynı fotoğraftaki yazıdan bulunan işyeri adı ve kategori. */
+  /** Karekod metninden form verisi. extra: aynı fotoğraftaki yazıdan çıkan açıklama (işyeri - ürün) ve kategori. */
   const qrToGuess = (
     raw: string,
-    extra?: { merchant: string | null; category: string | null },
+    extra?: { note: string | null; category: string | null },
   ): { guess: ScanGuess } | { problem: Extract<QrParse, { ok: false }> } => {
     const r = parseInvoiceQr(raw, localDate());
     if (!r.ok) return { problem: r };
@@ -58,7 +58,8 @@ export function useReceiptScan() {
         from: 'karekod',
         amountKurus: q.amountKurus,
         date: q.date,
-        note: known?.note ?? extra?.merchant ?? null,
+        // Fotoğraftaki açıklama (ürünlerle) önce; yoksa aynı vergi numarasının bilinen işyeri adı.
+        note: extra?.note ?? noteMerchant(known?.note ?? null),
         category: q.refund ? 'iade' : (known?.category ?? extra?.category ?? null),
         unsure: false,
         sellerId: q.sellerId,
@@ -110,7 +111,7 @@ export function useReceiptScan() {
       // Fatura karekodu varsa tutar ve tarih ondan (kesin); işyeri adı yazıdan.
       let qrProblem: Extract<QrParse, { ok: false }> | null = null;
       for (const code of codes) {
-        const r = qrToGuess(code, { merchant: guess.merchant, category: guess.category });
+        const r = qrToGuess(code, { note: guess.note, category: guess.category });
         if ('guess' in r) return { ok: true, guess: r.guess };
         // Fiş üstünde başka karekod (bağlantı, ödeme) olabilir: yalnızca faturaya ait sorunları söyle.
         if (r.problem.problem === 'doviz' || r.problem.problem === 'tutar-yok') qrProblem ??= r.problem;
@@ -131,7 +132,7 @@ export function useReceiptScan() {
           from: 'fis',
           amountKurus: guess.amountKurus,
           date: guess.date,
-          note: guess.merchant,
+          note: guess.note,
           category: guess.category,
           unsure: guess.confidence === 'dusuk',
           sellerId: null,

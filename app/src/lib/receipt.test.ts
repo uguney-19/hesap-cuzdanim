@@ -40,7 +40,12 @@ KREDİ KARTI|*232,40
 KASİYER: AYŞE`),
     TODAY,
   );
-  assert.deepEqual(g, { amountKurus: 232_40, date: '2026-12-15', merchant: 'Migros', category: 'market', confidence: 'yuksek' });
+  assert.equal(g.amountKurus, 232_40);
+  assert.equal(g.date, '2026-12-15');
+  assert.equal(g.merchant, 'Migros');
+  assert.equal(g.note, 'Migros - Süt 1 lt, Ekmek 350 gr, Deterjan 3 kg');
+  assert.equal(g.category, 'market');
+  assert.equal(g.confidence, 'yuksek');
 });
 
 test('akaryakıt: binlik ayraç, nakit ve para üstü karıştırılmaz', () => {
@@ -102,10 +107,10 @@ test('OCR gürültüsü, etiketsiz fiş, etiketin altındaki tutar', () => {
   assert.equal(R.findTotal(['TOPLAM', '*1 250,00'])?.kurus, 1_250_00);
   assert.deepEqual(R.findTotal(['KALEM *12,00', 'KALEM *30,50', '7,99']), { kurus: 30_50, confidence: 'dusuk' });
   assert.equal(R.findTotal(['TARİH 15.12.2026']), null);
-  assert.deepEqual(R.amountsIn('TARİH 15.12.2026 SAAT 14:32 *9,90'), [{ kurus: 9_90, star: true }]);
+  assert.deepEqual(R.amountsIn('TARİH 15.12.2026 SAAT 14:32 *9,90'), [{ kurus: 9_90, star: true, unit: false }]);
   assert.deepEqual(R.amountsIn('ARA TOPLAM 1.234,56 TOPKDV 12.34'), [
-    { kurus: 1_234_56, star: false },
-    { kurus: 12_34, star: false },
+    { kurus: 1_234_56, star: false, unit: false },
+    { kurus: 12_34, star: false, unit: false },
   ]);
   // ARA TOPLAM, TOPLAM'ı geçemez.
   assert.equal(R.findTotal(['ARA TOPLAM *300,00', 'INDIRIM *50,00', 'TOPLAM *250,00'])?.kurus, 250_00);
@@ -140,7 +145,15 @@ test('satırlar konumla birleşir; konum yoksa sıra korunur', () => {
     ]),
     ['A', 'B'],
   );
-  assert.deepEqual(R.parseReceipt([], TODAY), { amountKurus: null, date: null, merchant: null, category: null, confidence: null });
+  assert.deepEqual(R.parseReceipt([], TODAY), {
+    amountKurus: null,
+    date: null,
+    merchant: null,
+    note: null,
+    items: [],
+    category: null,
+    confidence: null,
+  });
 });
 
 test('işyeri: "ŞOK" sokak sanılmaz, tutarlı satır işyeri olmaz, adres atlanır', () => {
@@ -148,4 +161,89 @@ test('işyeri: "ŞOK" sokak sanılmaz, tutarlı satır işyeri olmaz, adres atla
   assert.equal(R.findMerchant(['TOPLAM *87,00']), null);
   assert.equal(R.findMerchant(['ATATÜRK MAH. 12. SOK. NO:5', 'KEYİF CAFE']), 'Keyif Cafe');
   assert.equal(R.findMerchant(['GÜNEŞ SOKAĞI 4', 'ECZANE ŞİFA']), 'Eczane Şifa');
+});
+
+test('açıklama: kayıt no, vergi dairesi, telefon gibi satırlar yazılmaz', () => {
+  const g = R.parseReceipt(
+    ocr(`
+İŞLETME KAYIT NO: 0123456789
+BEREKET GIDA PAZARLAMA LTD. ŞTİ.
+MERSİS NO 0123456789000015
+ÇANKAYA V.D. 1234567890
+TEL: 0312 555 44 33
+TARİH: 16.12.2026
+ZEYTİN 500 GR %1|*120,00
+TOPLAM|*120,00`),
+    TODAY,
+  );
+  assert.equal(g.merchant, 'Bereket');
+  assert.equal(g.note, 'Bereket - Zeytin 500 gr');
+  assert.equal(g.amountKurus, 120_00);
+});
+
+test('tartılan ürün: ağırlık açıklamaya, birim fiyat tutara girmez', () => {
+  const g = R.parseReceipt(
+    ocr(`
+YEŞİL MANAV
+TARİH 16.12.2026
+1,250 KG X 29,90
+DOMATES %1|*37,38
+TOPLAM|*37,38`),
+    TODAY,
+  );
+  assert.equal(g.amountKurus, 37_38);
+  assert.equal(g.note, 'Yeşil Manav - Domates - 1,25 kg');
+  // Aynı satırda ağırlık, birim fiyat ve tutar
+  assert.deepEqual(R.findItems(['ELMA 0,850 KG X 39,90 *33,92']), [{ name: 'Elma', qty: '0,85 kg' }]);
+});
+
+test('akaryakıt: ürün ve litre açıklamada; litre fiyatı tutar değil', () => {
+  const g = R.parseReceipt(
+    ocr(`
+OPET PETROLCÜLÜK A.Ş.
+TARİH:03/12/2026
+MOTORİN
+32,15 LT X 45,90
+TOPLAM|*1.475,69`),
+    TODAY,
+  );
+  assert.equal(g.amountKurus, 1_475_69);
+  assert.equal(g.note, 'Opet Petrolcülük - Motorin - 32,15 lt');
+  // Etiket okunamasa da birim fiyat seçilmez; "LT FİYATI" satırı birim fiyattır.
+  assert.equal(R.findTotal(['LT FİYATI 45,90', '32,15 LT X 45,90', '1.475,69'])?.kurus, 1_475_69);
+  assert.equal(R.findTotal(['MOTORİN 45,90 TL/LT', 'TUTAR 820,00'])?.kurus, 820_00);
+  // TOPLAM etiketinin altındaki satır bir kalemse tutar oradan alınmaz.
+  assert.equal(R.findTotal(['TOPLAM', 'MOTORİN 32,15 LT X 45,90'])?.kurus ?? null, null);
+});
+
+test('çok ürünlü fişte ilk ürünler ve kalan sayı; 80 harfi geçmez', () => {
+  const items = ['ÇAY 1000 GR', 'ŞEKER 1 KG', 'UN 5 KG', 'MAKARNA', 'PİRİNÇ 1 KG'].map((n, i) => `${n} %1  *${10 + i},00`);
+  const note = R.composeNote('Migros', R.findItems(items));
+  assert.equal(note, 'Migros - Çay 1000 gr, Şeker 1 kg, Un 5 kg +2 ürün');
+  const long = R.composeNote('Çok Uzun Adlı Bir Mahalle Marketi', [
+    { name: 'Organik Tam Buğday Ekmeği', qty: null },
+    { name: 'Süzme Peynir Tam Yağlı', qty: '1 kg' },
+  ]);
+  assert.ok(long!.length <= 80, long!);
+  assert.equal(R.noteMerchant('Migros - Süt 1 lt'), 'Migros');
+});
+
+test('POS slibi: "ÜYE İŞYERİ NO" adı değil, "ÜYE İŞYERİ" satırı adı', () => {
+  assert.equal(R.findMerchant(['GARANTİ BBVA', 'ÜYE İŞYERİ NO: 0012345678', 'ÜYE İŞYERİ: KUAFÖR AYŞE', 'TERMİNAL NO: 55']), 'Kuaför Ayşe');
+});
+
+test('eğik fotoğraf: tutar kendi etiketinin satırında kalır', () => {
+  // 5 derece saat yönünde eğik: sağdaki tutar 300 px sağda ≈ 26 px aşağıda.
+  const t = Math.tan((5 * Math.PI) / 180);
+  const line = (text: string, x: number, y: number) => ({
+    text,
+    left: x,
+    top: y + x * t,
+    right: x + 200,
+    bottom: y + x * t + 30,
+    angle: 5,
+  });
+  const rows = R.groupRows([line('TOPKDV', 20, 100), line('*12,00', 320, 100), line('TOPLAM', 20, 135), line('*132,00', 320, 135)]);
+  assert.deepEqual(rows, ['TOPKDV  *12,00', 'TOPLAM  *132,00']);
+  assert.equal(R.findTotal(rows)?.kurus, 132_00);
 });

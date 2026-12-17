@@ -50,6 +50,11 @@ class AkceOcrModule : Module() {
           for (block in text.textBlocks) {
             for (line in block.lines) {
               val box = line.boundingBox
+              // Eğim: köşe noktaları saat yönünde, ilk ikisi üst kenar (sol üst → sağ üst).
+              val c = line.cornerPoints
+              val angle = if (c != null && c.size >= 2) {
+                Math.toDegrees(kotlin.math.atan2((c[1].y - c[0].y).toDouble(), (c[1].x - c[0].x).toDouble()))
+              } else 0.0
               lines.add(
                 mapOf(
                   "text" to line.text,
@@ -57,6 +62,7 @@ class AkceOcrModule : Module() {
                   "top" to (box?.top ?: 0),
                   "right" to (box?.right ?: 0),
                   "bottom" to (box?.bottom ?: 0),
+                  "angle" to angle,
                 )
               )
             }
