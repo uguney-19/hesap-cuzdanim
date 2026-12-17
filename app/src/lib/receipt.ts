@@ -52,10 +52,14 @@ function median(xs: number[]): number {
  * Aynı yükseklikteki satırları (etiket solda, tutar sağda) tek satırda birleştirir; yukarıdan aşağı sıralı.
  * Fotoğraf eğikse önce satırların ortanca eğimi kadar geri döndürülür: yoksa sağdaki tutar alt satıra kayar.
  */
-export function groupRows(lines: OcrLine[]): string[] {
+/** Satırdaki bir okuma parçası: metni ve (düzeltilmiş) yatay konumu. Konum yoksa x0 = x1 = sıra numarası. */
+export type Cell = { text: string; x0: number; x1: number };
+export type GridRow = { text: string; cells: Cell[] };
+
+export function groupRowItems(lines: OcrLine[]): GridRow[] {
   const clean = lines.filter((l) => l.text.trim() !== '');
   const hasBoxes = clean.some((l) => l.bottom > l.top);
-  if (!hasBoxes) return clean.map((l) => l.text.trim());
+  if (!hasBoxes) return clean.map((l, i) => ({ text: l.text.trim(), cells: [{ text: l.text.trim(), x0: i, x1: i }] }));
   const angles = clean.filter((l) => typeof l.angle === 'number' && Number.isFinite(l.angle)).map((l) => l.angle!);
   const theta = (Math.max(-30, Math.min(30, median(angles))) * Math.PI) / 180;
   const cos = Math.cos(theta);
@@ -63,7 +67,9 @@ export function groupRows(lines: OcrLine[]): string[] {
   const pts = clean.map((l) => {
     const x = (l.left + l.right) / 2;
     const y = (l.top + l.bottom) / 2;
-    return { l, x: x * cos + y * sin, cy: -x * sin + y * cos, h: Math.max(1, l.bottom - l.top) * Math.max(0.5, cos) };
+    const xr = x * cos + y * sin;
+    const half = ((l.right - l.left) / 2) * cos;
+    return { l, x: xr, x0: xr - half, x1: xr + half, cy: -x * sin + y * cos, h: Math.max(1, l.bottom - l.top) * Math.max(0.5, cos) };
   });
   pts.sort((a, b) => a.cy - b.cy);
   const rows: { cy: number; h: number; items: typeof pts }[] = [];
@@ -76,12 +82,21 @@ export function groupRows(lines: OcrLine[]): string[] {
   }
   return rows
     .sort((a, b) => a.cy - b.cy)
-    .map((r) =>
-      r.items
-        .sort((a, b) => a.x - b.x)
-        .map((i) => i.l.text.trim())
-        .join('  '),
-    );
+    .map((r) => {
+      const items = r.items.sort((a, b) => a.x - b.x);
+      return {
+        text: items.map((i) => i.l.text.trim()).join('  '),
+        cells: items.map((i) => ({ text: i.l.text.trim(), x0: i.x0, x1: i.x1 })),
+      };
+    });
+}
+
+/**
+ * Aynı yükseklikteki satırları (etiket solda, tutar sağda) tek satırda birleştirir; yukarıdan aşağı sıralı.
+ * Fotoğraf eğikse önce satırların ortanca eğimi kadar geri döndürülür: yoksa sağdaki tutar alt satıra kayar.
+ */
+export function groupRows(lines: OcrLine[]): string[] {
+  return groupRowItems(lines).map((r) => r.text);
 }
 
 // Geriye bakan eşleşme yok (Hermes uyumu): öndeki karakter 1. grupta.
@@ -153,6 +168,11 @@ function labelScore(folded: string): number {
 }
 
 export function findTotal(rows: string[]): { kurus: number; confidence: 'yuksek' | 'orta' | 'dusuk' } | null {
+  const r = findTotalScored(rows);
+  return r ? { kurus: r.kurus, confidence: r.confidence } : null;
+}
+
+function findTotalScored(rows: string[]): { kurus: number; confidence: 'yuksek' | 'orta' | 'dusuk'; score: number } | null {
   const folded = rows.map(foldUpper);
   const amounts = rows.map((r) => amountsIn(r).filter((a) => !a.unit));
   let best: { score: number; kurus: number; row: number } | null = null;
@@ -175,13 +195,13 @@ export function findTotal(rows: string[]): { kurus: number; confidence: 'yuksek'
   if (best) {
     const b = best as { score: number; kurus: number; row: number };
     const confirmed = folded.some((f, i) => i !== b.row && PAYMENT.test(f) && amounts[i].some((x) => x.kurus === b.kurus));
-    return { kurus: b.kurus, confidence: b.score >= 90 && confirmed ? 'yuksek' : b.score >= 65 ? 'orta' : 'dusuk' };
+    return { kurus: b.kurus, confidence: b.score >= 90 && confirmed ? 'yuksek' : b.score >= 65 ? 'orta' : 'dusuk', score: b.score };
   }
   // Etiket yok: yıldızlı tutarların, yoksa bütün tutarların en büyüğü.
   const all = amounts.flat();
   const pool = all.some((x) => x.star) ? all.filter((x) => x.star) : all;
   if (pool.length === 0) return null;
-  return { kurus: Math.max(...pool.map((x) => x.kurus)), confidence: 'dusuk' };
+  return { kurus: Math.max(...pool.map((x) => x.kurus)), confidence: 'dusuk', score: 0 };
 }
 
 /** Fişteki tarih ("TARİH" satırındaki önce); bugünden sonraki ya da iki yıldan eski tarih alınmaz. */
@@ -484,18 +504,134 @@ export function guessCategory(
   return null;
 }
 
+// Tartı etiketi / tablo başlıkları ("AMB.TAR  T.E.T.T  B.FİYAT  NET KG  TUTAR"): değerler bir alt satırda, aynı sütunda.
+type Field = 'tarih' | 'birim' | 'agirlik' | 'tutar';
+const FIELD_RES: [Field, RegExp][] = [
+  [
+    'tarih',
+    /T\.?\s?E\.?\s?T\.?\s?T\.?|S\.?\s?K\.?\s?T\.?|SON\s*KUL+ANMA|AMB(\.|ALAJ(LAMA)?)?\s*TAR(\.|IH[I]?)?|PAKET(LEME)?\s*TAR(\.|IH[I]?)?|URETIM\s*TAR(\.|IH[I]?)?/g,
+  ],
+  ['birim', /B(IRIM)?\s?\.?\s?F[I1][YV]AT[I1]?|BIRIM|TL\s*\/\s*KG/g],
+  ['agirlik', /(^|[^A-Z])NET\s*(AGIRLIK|MIKTAR|KGR?|GR)?|AGIRLIK|MIKTAR/g],
+  ['tutar', /TUTAR[I1]?|T[O0]P[L1I]AM|ODENECEK/g],
+];
+type FieldPos = { field: Field; x: number; gram: boolean };
+
+/** Hücre içindeki bir parçanın yaklaşık konumu: harf sırasına göre orantılı. */
+function posIn(c: Cell, index: number, length: number): number {
+  const n = Math.max(1, c.text.length);
+  return c.x0 + ((c.x1 - c.x0) * (index + length / 2)) / n;
+}
+
+function headerFields(row: GridRow): FieldPos[] | null {
+  const found: FieldPos[] = [];
+  let other = 0;
+  for (const c of row.cells) {
+    const f = foldUpper(c.text);
+    const used = new Array<boolean>(f.length).fill(false);
+    for (const [field, re] of FIELD_RES) {
+      re.lastIndex = 0;
+      for (const m of f.matchAll(re)) {
+        const start = (m.index ?? 0) + (m[0].length - m[0].trimStart().length) + (m[1] && field === 'agirlik' ? m[1].length : 0);
+        if (used[start]) continue;
+        for (let k = m.index ?? 0; k < (m.index ?? 0) + m[0].length; k++) used[k] = true;
+        found.push({ field, x: posIn(c, m.index ?? 0, m[0].length), gram: field === 'agirlik' && /GR\b/.test(m[0]) });
+      }
+    }
+    other += f.split('').filter((ch, k) => !used[k] && /[A-Z]/.test(ch)).length;
+  }
+  // En az iki başlık ve başlık dışında neredeyse hiç harf yok ("TL", "KG" olabilir).
+  return new Set(found.map((f) => f.field)).size >= 2 && other <= 4 ? found : null;
+}
+
+type NumTok = { text: string; x: number };
+const NUM_TOK = /\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{1,3}(?:\.\d{3})+(?:,\d{1,3})?|\d+(?:[.,]\d{1,3})?/g;
+
+function numberTokens(row: GridRow): NumTok[] {
+  const out: NumTok[] = [];
+  for (const c of row.cells) for (const m of c.text.matchAll(NUM_TOK)) out.push({ text: m[0], x: posIn(c, m.index ?? 0, m[0].length) });
+  return out;
+}
+
+/** "187,88", "187.88", "1.475,69" → kuruş (iki ondalık şart). */
+function tokenKurus(t: string): number | null {
+  const m = /^(\d{1,3}(?:\.\d{3})+|\d+)[.,](\d{2})$/.exec(t);
+  if (!m) return null;
+  const k = Number(m[1].replace(/\./g, '')) * 100 + Number(m[2]);
+  return k > 0 && k <= MAX_KURUS ? k : null;
+}
+
+export type LabelColumns = { headerRows: number[]; totalKurus: number | null; weight: string | null };
+
+/** Başlık satırlarının altındaki değerleri sütun sütun eşler. Birim fiyat ve tarihler yalnızca yer tutar. */
+export function labelColumns(grid: GridRow[]): LabelColumns {
+  const res: LabelColumns = { headerRows: [], totalKurus: null, weight: null };
+  grid.forEach((row, i) => {
+    const fields = headerFields(row);
+    if (!fields) return;
+    res.headerRows.push(i);
+    const valueRow = [grid[i + 1], grid[i + 2]].find((r) => r && numberTokens(r).length > 0);
+    if (!valueRow) return;
+    const toks = numberTokens(valueRow);
+    const byOrder = grid.every((r) => r.cells.every((c) => c.x0 === c.x1)); // konum bilinmiyor: sırayla eşle
+    const pairs = fields
+      .map((f, fi) => ({ f, fi }))
+      .flatMap(({ f, fi }) => toks.map((t, ti) => ({ f, t, d: byOrder ? Math.abs(fi - ti) : Math.abs(f.x - t.x) })))
+      .sort((a, b) => a.d - b.d);
+    const usedF = new Set<FieldPos>();
+    const usedT = new Set<NumTok>();
+    for (const p of pairs) {
+      if (usedF.has(p.f) || usedT.has(p.t)) continue;
+      usedF.add(p.f);
+      usedT.add(p.t);
+      if (p.f.field === 'tutar' && res.totalKurus === null) res.totalKurus = tokenKurus(p.t.text);
+      if (p.f.field === 'agirlik' && res.weight === null && /^\d+([.,]\d{1,3})?$/.test(p.t.text)) {
+        res.weight = qtyText(p.t.text, p.f.gram ? 'GR' : 'KG');
+      }
+    }
+  });
+  return res;
+}
+
+/** Satır içinde ağırlık: "NET: 1,253 KG", "NET AĞIRLIK 0,418". */
+export function inlineWeight(rows: string[]): string | null {
+  for (const r of rows) {
+    const m = /(^|[^A-Z])NET\s*(AGIRLIK|MIKTAR)?\s*(KG|KGR|GR)?\s*[:=]?\s*(\d+[.,]\d{1,3})\s*(KG|KGR|GR|G)?\b/.exec(foldUpper(r));
+    if (m) return qtyText(m[4], m[5] ?? m[3] ?? 'KG');
+  }
+  return null;
+}
+
 export function parseReceipt(lines: OcrLine[], today: string, history: { note: string | null; category: string }[] = []): ReceiptGuess {
-  const rows = groupRows(lines);
-  const total = findTotal(rows);
-  const merchant = findMerchant(rows);
-  const items = findItems(rows);
+  const grid = groupRowItems(lines);
+  const cols = labelColumns(grid);
+  // Başlık satırları ("T.E.T.T. B.FİYAT …") işyeri adı, ürün ya da tutar etiketi sayılmaz.
+  const rows = grid.map((r, i) => (cols.headerRows.includes(i) ? '' : r.text));
+  const scored = findTotalScored(rows);
+  // Fişte TOPLAM/ÖDENECEK varsa o; yoksa başlığın altındaki TUTAR sütunu; yoksa tahmin.
+  const total =
+    scored && scored.score >= 90 ? scored : cols.totalKurus !== null ? { kurus: cols.totalKurus, confidence: 'orta' as const } : scored;
+  let merchant = findMerchant(rows);
+  let items = findItems(rows);
+  const weight = cols.weight ?? inlineWeight(rows);
+  if (items.length === 0 && weight) {
+    // Tartı etiketi: üstteki ad satırları; birden çoksa ilki işyeri, sonuncusu ürün.
+    const names = rows
+      .slice(0, Math.max(1, cols.headerRows[0] ?? rows.length))
+      .filter((r) => r && nameLike(r) && amountsIn(r).length === 0 && !/(^|[^A-Z])NET\b/.test(foldUpper(r)));
+    const product = names.length >= 2 ? cleanItemName(names[names.length - 1]) : names.length === 1 ? cleanItemName(names[0]) : null;
+    if (product) {
+      if (names.length === 1) merchant = null;
+      items = [{ name: product, qty: weight }];
+    }
+  }
   return {
     amountKurus: total?.kurus ?? null,
     date: findDate(rows, today),
     merchant,
     note: composeNote(merchant, items),
     items,
-    category: guessCategory(merchant, rows, history),
+    category: guessCategory(merchant ?? items[0]?.name ?? null, rows, history),
     confidence: total?.confidence ?? null,
   };
 }

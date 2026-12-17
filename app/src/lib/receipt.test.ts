@@ -247,3 +247,99 @@ test('eğik fotoğraf: tutar kendi etiketinin satırında kalır', () => {
   assert.deepEqual(rows, ['TOPKDV  *12,00', 'TOPLAM  *132,00']);
   assert.equal(R.findTotal(rows)?.kurus, 132_00);
 });
+
+// Hücreleri verilen konumlarla satır satır kurar: [[metin, sol x], …].
+function grid(rows: [string, number][][]): R.OcrLine[] {
+  return rows.flatMap((cells, i) =>
+    cells.map(([text, x]) => ({ text, left: x, top: 100 + i * 40, right: x + text.length * 14, bottom: 130 + i * 40 })),
+  );
+}
+
+test('tartı etiketi: başlıklar üstte, değerler altta; tutar TUTAR sütunundan, ağırlık NET sütunundan', () => {
+  const g = R.parseReceipt(
+    grid([
+      [['DANA KIYMA', 40]],
+      [
+        ['AMB.TAR.', 20],
+        ['T.E.T.T.', 160],
+        ['B.FİYAT', 300],
+        ['NET KG', 430],
+        ['TUTAR', 560],
+      ],
+      [
+        ['17.12.26', 20],
+        ['20.12.26', 160],
+        ['449,90', 300],
+        ['0,418', 440],
+        ['187,88', 560],
+      ],
+    ]),
+    TODAY,
+  );
+  assert.equal(g.amountKurus, 187_88);
+  assert.equal(g.note, 'Dana Kıyma - 0,418 kg');
+  assert.equal(g.merchant, null);
+  assert.equal(g.date, '2026-12-17'); // T.E.T.T. (20 Aralık) ileri tarih, alınmaz
+});
+
+test('tartı etiketi: başlıklar tek satır okunmuş ("T. E. T. T. BFIVAT"), üstte market adı', () => {
+  const lines: R.OcrLine[] = [
+    { text: 'MİGROS', left: 40, top: 60, right: 160, bottom: 90 },
+    { text: 'BEYAZ PEYNİR', left: 40, top: 100, right: 260, bottom: 130 },
+    { text: 'T. E. T. T. BFIVAT NET KG TUTAR', left: 20, top: 140, right: 454, bottom: 170 },
+    { text: '25.12.26', left: 20, top: 180, right: 130, bottom: 210 },
+    { text: '289,90', left: 170, top: 180, right: 260, bottom: 210 },
+    { text: '0,500', left: 290, top: 180, right: 360, bottom: 210 },
+    { text: '144,95', left: 380, top: 180, right: 460, bottom: 210 },
+  ];
+  const g = R.parseReceipt(lines, TODAY);
+  assert.equal(g.amountKurus, 144_95);
+  assert.equal(g.note, 'Migros - Beyaz Peynir - 0,5 kg');
+  assert.equal(g.category, 'market');
+});
+
+test('tartı etiketi: değerler satır içinde ("NET: 1,253 KG", "B.FİYAT: 149,90 TL/KG")', () => {
+  const g = R.parseReceipt(
+    ocr(`
+TAVUK GÖĞÜS
+NET: 1,253 KG
+B.FİYAT: 149,90 TL/KG
+TUTAR: 187,82 TL
+T.E.T.T: 19.12.2026`),
+    TODAY,
+  );
+  assert.equal(g.amountKurus, 187_82);
+  assert.equal(g.note, 'Tavuk Göğüs - 1,253 kg');
+});
+
+test('fatura tablosu: başlık sütunları değil ÖDENECEK TUTAR esas', () => {
+  const g = R.parseReceipt(
+    grid([
+      [['TEKNOSA İÇ VE DIŞ TİC. A.Ş.', 20]],
+      [
+        ['MİKTAR', 200],
+        ['B.FİYAT', 320],
+        ['TUTAR', 460],
+      ],
+      [
+        ['KULAKLIK', 20],
+        ['1', 210],
+        ['499,00', 320],
+        ['499,00', 460],
+      ],
+      [
+        ['KILIF', 20],
+        ['1', 210],
+        ['701,00', 320],
+        ['701,00', 460],
+      ],
+      [
+        ['ÖDENECEK TUTAR', 20],
+        ['1.200,00', 460],
+      ],
+    ]),
+    TODAY,
+  );
+  assert.equal(g.amountKurus, 1_200_00);
+  assert.equal(g.merchant, 'Teknosa');
+});
