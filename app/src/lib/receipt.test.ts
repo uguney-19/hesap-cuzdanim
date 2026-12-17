@@ -142,3 +142,10 @@ test('satırlar konumla birleşir; konum yoksa sıra korunur', () => {
   );
   assert.deepEqual(R.parseReceipt([], TODAY), { amountKurus: null, date: null, merchant: null, category: null, confidence: null });
 });
+
+test('işyeri: "ŞOK" sokak sanılmaz, tutarlı satır işyeri olmaz, adres atlanır', () => {
+  assert.equal(R.findMerchant(['ŞOK MARKETLER TİC. A.Ş.', 'TOPLAM  *87,00']), 'Şok Marketler');
+  assert.equal(R.findMerchant(['TOPLAM *87,00']), null);
+  assert.equal(R.findMerchant(['ATATÜRK MAH. 12. SOK. NO:5', 'KEYİF CAFE']), 'Keyif Cafe');
+  assert.equal(R.findMerchant(['GÜNEŞ SOKAĞI 4', 'ECZANE ŞİFA']), 'Eczane Şifa');
+});

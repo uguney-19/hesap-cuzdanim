@@ -17,5 +17,7 @@ android {
 dependencies {
   // Model uygulamanın içinde gelir: Google Play hizmetlerine ve internete gerek yok.
   implementation 'com.google.mlkit:text-recognition:16.0.1'
+  // Fotoğraftaki fatura karekodu (expo-camera ile aynı sürüm).
+  implementation 'com.google.mlkit:barcode-scanning:17.3.0'
   implementation "androidx.exifinterface:exifinterface:1.4.1"
 }

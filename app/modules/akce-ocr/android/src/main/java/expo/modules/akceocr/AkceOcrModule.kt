@@ -5,6 +5,10 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
+import com.google.mlkit.vision.barcode.BarcodeScanner
+import com.google.mlkit.vision.barcode.BarcodeScannerOptions
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -18,6 +22,9 @@ private const val MAX_SIDE = 2400
 
 class AkceOcrModule : Module() {
   private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+  private val qrScanner: BarcodeScanner by lazy {
+    BarcodeScanning.getClient(BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build())
+  }
 
   override fun definition() = ModuleDefinition {
     Name("AkceOcr")
@@ -29,8 +36,15 @@ class AkceOcrModule : Module() {
         promise.reject("E_OCR_IMAGE", "Fotoğraf açılamadı", e)
         return@AsyncFunction
       }
-      recognizer
-        .process(InputImage.fromBitmap(bitmap, 0))
+      val image = InputImage.fromBitmap(bitmap, 0)
+      // Önce karekod (bulunamazsa boş liste), sonra yazı.
+      val codes = ArrayList<String>()
+      qrScanner
+        .process(image)
+        .continueWithTask { task ->
+          if (task.isSuccessful) task.result?.forEach { b -> b.rawValue?.let { codes.add(it) } }
+          recognizer.process(image)
+        }
         .addOnSuccessListener { text ->
           val lines = ArrayList<Map<String, Any>>()
           for (block in text.textBlocks) {
@@ -47,7 +61,7 @@ class AkceOcrModule : Module() {
               )
             }
           }
-          promise.resolve(mapOf("width" to bitmap.width, "height" to bitmap.height, "lines" to lines))
+          promise.resolve(mapOf("width" to bitmap.width, "height" to bitmap.height, "lines" to lines, "codes" to codes))
           bitmap.recycle()
         }
         .addOnFailureListener { e ->
@@ -58,6 +72,7 @@ class AkceOcrModule : Module() {
 
     OnDestroy {
       recognizer.close()
+      qrScanner.close()
     }
   }
 

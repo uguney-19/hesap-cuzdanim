@@ -6,7 +6,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { MonthCalendar } from '@/components/month-calendar';
 import { AppText, Button, Toggle } from '@/components/ui';
-import { useReceiptScan, type ScanSource } from '@/hooks/use-receipt-scan';
+import { QrScanner } from '@/components/qr-scanner';
+import { useReceiptScan, type ScanGuess, type ScanResult, type ScanSource } from '@/hooks/use-receipt-scan';
 import { useCategories } from '@/hooks/use-categories';
 import { Colors, Fonts, Radius } from '@/constants/theme';
 import { overdueInstallments } from '@/lib/card';
@@ -37,6 +38,9 @@ const KINDS: { id: TxKind; label: string }[] = [
   { id: 'transfer', label: 'Transfer' },
 ];
 
+/** Canlı karekod okuma: telefonda her zaman (expo-camera); web'de yalnızca geliştirmede (sahte karekodla). */
+const QR_LIVE = Platform.OS !== 'web' || __DEV__;
+
 /** Web'de tarayıcının odak halkası yerine kendi kenarlığımız. */
 const noWebOutline = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null;
 
@@ -51,7 +55,7 @@ export type TxFormPreset = { kind?: TxKind; accountId?: string; toId?: string };
 export function TxForm({ editing, preset }: { editing?: Transaction; preset?: TxFormPreset }) {
   const { categoryById, of: categoriesOf } = useCategories();
   const { formatTL } = useMoney();
-  const { accounts, transactions, addTransaction, updateTransaction, deleteTransaction } = useAppState();
+  const { accounts, transactions, addTransaction, updateTransaction, deleteTransaction, allowLeave } = useAppState();
   const today = localDate();
   const tDefaults = transferDefaults(transactions, accounts);
   const valid = (id?: string | null) => (id && accounts.some((a) => a.id === id) ? id : undefined);
@@ -86,9 +90,13 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
   const [panel, setPanel] = useState<Panel>('tuslar');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [saving, setSaving] = useState(false);
-  const { scan, busy: scanning } = useReceiptScan();
+  const { scanPhoto, fromQr, busy: scanning } = useReceiptScan();
   const [scanError, setScanError] = useState<string | null>(null);
   const [scanNote, setScanNote] = useState<string | null>(null);
+  const [qrOpen, setQrOpen] = useState(false);
+  // Karekoddan gelen satıcı ve belge kimliği kayda yazılır (aynı fatura iki kez eklenmesin, işyeri hatırlansın).
+  const [scanMeta, setScanMeta] = useState<{ sellerId: string | null; docId: string | null } | null>(null);
+  const [dupe, setDupe] = useState<{ guess: ScanGuess; prev: Transaction } | null>(null);
   const { width } = useWindowDimensions();
   const catWidth = Math.floor((Math.min(width, 520) - 40 - 16) / 3);
 
@@ -118,29 +126,60 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
     kurus > 0 &&
     (transfer ? !!fromId && !!toId && fromId !== toId : category !== null && accountId !== null);
 
-  // Fişten okuma: yalnızca yeni giderde. Okunan alanlar doldurulur, kullanıcı kontrol edip kaydeder.
-  const canScan = ocrAvailable && !editing && kind === 'gider';
-  const readReceipt = async (source: ScanSource) => {
-    setScanError(null);
-    const r = await scan(source);
-    if (!r) return;
-    if (!r.ok) {
-      setScanError(r.message);
-      return;
+  // Fiş ve fatura karekodu: yalnızca yeni giderde. Okunan alanlar doldurulur, kullanıcı kontrol edip kaydeder.
+  const canScan = (ocrAvailable || QR_LIVE) && !editing && kind === 'gider';
+  const applyGuess = (g: ScanGuess) => {
+    setDupe(null);
+    const k: EntryKind = g.refund ? 'gelir' : 'gider';
+    const cats = categoriesOf(k).map((c) => c.id);
+    if (g.refund) {
+      setKind('gelir');
+      if (!accountPicked) setAccountId(lastUsedAccountId(transactions, accounts, 'gelir'));
     }
-    const g = r.guess;
-    setAmount(kurusToAmountText(g.amountKurus!));
+    setAmount(kurusToAmountText(g.amountKurus));
     if (g.date) setDate(g.date);
-    if (g.merchant) setNote(g.merchant);
-    if (g.category && defaults.includes(g.category)) {
+    if (g.note) setNote(g.note);
+    const catOk = !!g.category && cats.includes(g.category);
+    if (catOk) {
       setCategory(g.category);
-      if (!quick.includes(g.category)) setShowAll(true);
+      setShowAll(!recentCategories(transactions, k, cats, 6).includes(g.category!));
     }
-    const found = [g.date && 'tarih', g.merchant && 'işyeri', g.category && defaults.includes(g.category) && 'kategori'].filter(Boolean);
+    setScanMeta(g.from === 'karekod' ? { sellerId: g.sellerId, docId: g.docId } : null);
+    const found = [g.date && 'tarih', g.note && (g.from === 'karekod' ? 'not' : 'işyeri'), catOk && 'kategori'].filter(Boolean);
+    const list = `tutar${found.length ? `, ${found.join(', ')}` : ''}`;
     setScanNote(
-      `${g.confidence === 'dusuk' ? 'Tutardan emin değilim' : `Fişten okundu: tutar${found.length ? `, ${found.join(', ')}` : ''}`}. Kaydetmeden önce kontrol et.`,
+      g.from === 'karekod'
+        ? `${g.docLabel === 'adisyon' ? 'Adisyon' : 'Fatura'} karekodundan okundu: ${list}.${g.refund ? ' İade: gelir olarak eklenecek.' : ''}${g.note ? '' : ' İşyeri adı karekodda yok, not olarak yazabilirsin.'}`
+        : g.unsure
+          ? 'Tutardan emin değilim. Kaydetmeden önce kontrol et.'
+          : `Fişten okundu: ${list}. Kaydetmeden önce kontrol et.`,
     );
     setPanel('tuslar');
+  };
+  /** Okuma sonucunu uygular; aynı fatura daha önce eklendiyse önce sorar. Hata mesajını döner. */
+  const handleResult = (r: ScanResult): string | null => {
+    if (!r) return null;
+    if (!r.ok) return r.message;
+    const prev = r.guess.docId ? transactions.find((t) => t.docId === r.guess.docId) : undefined;
+    if (prev) {
+      setDupe({ guess: r.guess, prev });
+      setPanel('fis');
+      return null;
+    }
+    applyGuess(r.guess);
+    return null;
+  };
+  const readPhoto = async (source: ScanSource) => {
+    setScanError(null);
+    setDupe(null);
+    setScanError(handleResult(await scanPhoto(source)));
+  };
+  const onQrRead = (raw: string): string | null => {
+    const r = fromQr(raw);
+    if (!r?.ok) return r?.message ?? null;
+    setQrOpen(false);
+    setScanError(null);
+    return handleResult(r);
   };
 
   const switchKind = (k: TxKind) => {
@@ -148,6 +187,7 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
     setKind(k);
     setCategory(null);
     setShowAll(false);
+    setScanNote(null);
     if (k !== 'transfer' && !accountPicked) setAccountId(lastUsedAccountId(transactions, accounts, k));
   };
 
@@ -164,6 +204,7 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
       date,
       installments: effInstallments,
       paidInstallments: transfer ? 0 : paidInstallments,
+      ...(editing ? {} : { sellerId: transfer ? null : (scanMeta?.sellerId ?? null), docId: transfer ? null : (scanMeta?.docId ?? null) }),
     };
     if (editing) await updateTransaction({ ...editing, ...data });
     else await addTransaction(data, { repeatMonthly: canRepeat && repeat });
@@ -211,7 +252,7 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
           ) : canScan ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Fişten oku"
+              accessibilityLabel="Fiş ya da karekod oku"
               aria-expanded={panel === 'fis'}
               onPress={() => { setScanError(null); setPanel(panel === 'fis' ? 'tuslar' : 'fis'); }}
               style={[styles.iconBtn, panel === 'fis' && styles.iconBtnOn]}>
@@ -230,7 +271,7 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
             </AppText>
             <AppText style={styles.currency}>₺</AppText>
           </Pressable>
-          {scanNote && kind === 'gider' && (
+          {scanNote && (
             <AppText style={styles.perInstall} accessibilityLiveRegion="polite">{scanNote}</AppText>
           )}
           {canRepeat && repeat && (
@@ -377,20 +418,37 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
         )}
         {panel === 'fis' && canScan && (
           <View style={styles.panel}>
-            <AppText variant="label">FİŞTEN OKU</AppText>
-            {scanning ? (
-              <AppText style={styles.scanBusy} accessibilityLiveRegion="polite">Fiş okunuyor…</AppText>
-            ) : (
-              <View style={styles.scanRow}>
-                <Button kind="outline" title="Fotoğraf çek" onPress={() => readReceipt('kamera')} style={{ flex: 1 }} />
-                <Button kind="outline" title="Galeriden seç" onPress={() => readReceipt('galeri')} style={{ flex: 1 }} />
+            <AppText variant="label">FİŞ YA DA FATURA</AppText>
+            {dupe ? (
+              <View style={styles.dupeBox} accessibilityLiveRegion="polite">
+                <AppText style={styles.paidTitle}>Bu fatura zaten eklenmiş</AppText>
+                <AppText style={styles.paidSub}>
+                  {dayLabel(dupe.prev.date, today)} · {formatTL(dupe.prev.amountKurus / 100)}
+                  {dupe.prev.note ? ` · ${dupe.prev.note}` : ''}
+                </AppText>
+                <View style={styles.scanRow}>
+                  <Button kind="ghost" title="Vazgeç" onPress={() => { setDupe(null); setPanel('tuslar'); }} style={{ flex: 1 }} />
+                  <Button kind="outline" title="Yine de ekle" onPress={() => applyGuess(dupe.guess)} style={{ flex: 1 }} />
+                </View>
               </View>
+            ) : scanning ? (
+              <AppText style={styles.scanBusy} accessibilityLiveRegion="polite">Okunuyor…</AppText>
+            ) : (
+              <>
+                {QR_LIVE && <Button title="Karekod okut" onPress={() => { setScanError(null); setQrOpen(true); }} />}
+                {ocrAvailable && (
+                  <View style={styles.scanRow}>
+                    <Button kind="outline" title="Fotoğraf çek" onPress={() => readPhoto('kamera')} style={{ flex: 1 }} />
+                    <Button kind="outline" title="Galeriden seç" onPress={() => readPhoto('galeri')} style={{ flex: 1 }} />
+                  </View>
+                )}
+              </>
             )}
-            {scanError && (
+            {scanError && !dupe && (
               <AppText style={styles.scanError} accessibilityLiveRegion="polite">{scanError}</AppText>
             )}
             <AppText variant="secondary" style={{ fontSize: 13 }}>
-              Fotoğraf telefonda okunur, hiçbir yere gönderilmez. Tutar, tarih ve işyeri doldurulur; kaydetmeden önce kontrol et.
+              e-Arşiv, e-Fatura ve e-Adisyon karekodunda tutar ve tarih kesindir. Fiş fotoğrafında tutar, tarih ve işyeri tahmin edilir; kaydetmeden önce kontrol et. Hiçbir şey telefondan çıkmaz.
             </AppText>
           </View>
         )}
@@ -428,6 +486,7 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
           )}
         </View>
       </KeyboardAvoidingView>
+      {canScan && QR_LIVE && <QrScanner visible={qrOpen} onClose={() => setQrOpen(false)} onRead={onQrRead} beforePermission={allowLeave} />}
     </SafeAreaView>
   );
 }
@@ -469,6 +528,7 @@ const styles = StyleSheet.create({
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   iconBtnOn: { borderRadius: 22, backgroundColor: Colors.accent },
   scanRow: { flexDirection: 'row', gap: 10 },
+  dupeBox: { gap: 8, padding: 14, borderRadius: Radius.card, backgroundColor: Colors.surface1 },
   scanBusy: { textAlign: 'center', paddingVertical: 14, color: Colors.textSecondary },
   scanError: { fontSize: 14, color: Colors.expense },
   segment: { flexDirection: 'row', padding: 4, borderRadius: Radius.button, backgroundColor: Colors.surface1, gap: 2 },

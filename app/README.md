@@ -26,7 +26,7 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 | İşlemler | `src/app/(tabs)/islemler.tsx` | Ay ay gezinme, gelir/gider/net, gün gün gruplu liste (Bugün, Dün, 11 Aralık Cuma). **Arama** (not, kategori, hesap adı, tutar; Türkçe harfsiz yazım da bulur: "sut" → "süt") ve **filtre** (tür, hesap, kategori, dönem: bu ay / son 3 ay / bu yıl / tümü; `src/lib/search.ts`). Sağ üstteki düğme listedekileri **Excel'e aktarır** |
 | Planla | `src/app/(tabs)/planla.tsx` | **Ödemeler:** ay takvimi, son ödeme (kırmızı) ve hesap kesim (mavi) noktaları, güne dokununca o günün listesi. **Taksitler:** 12 aylık taksit yükü grafiği, "Ocak'ta kartlarına toplam … taksit gelecek", devam eden taksitler. **Bütçe** (`src/components/budget-plan.tsx`): ay toplamı, günlük pay, tek cümlelik uyarı, kategori çubukları |
 | Hesaplar | `src/app/(tabs)/hesaplar.tsx` | Türe göre gruplu bakiyeler; kartta borç, kullanılabilir limit |
-| Hızlı işlem ekle | `src/app/islem-ekle.tsx` | **Tutar → kategori → Kaydet, 3 dokunuş.** Gider/gelir, son kullanılan 6 kategori + "Tüm kategoriler", hesap önerisi. Yeni giderde sağ üstteki fiş simgesi **fişten okur** |
+| Hızlı işlem ekle | `src/app/islem-ekle.tsx` | **Tutar → kategori → Kaydet, 3 dokunuş.** Gider/gelir, son kullanılan 6 kategori + "Tüm kategoriler", hesap önerisi. Yeni giderde sağ üstteki fiş simgesi **karekodu ya da fişi okur** |
 | İşlem düzenle / sil | `src/app/islem/[id].tsx` | Listedeki işleme dokununca açılır; aynı form (`src/components/tx-form.tsx`), sağ üstte sil (onaylı) |
 | Hesap ekle | `src/app/hesap-ekle.tsx` | İlk hesap formunun aynısı (`src/components/account-form.tsx`) |
 | Hesap detayı | `src/app/hesap/[id].tsx` | Bakiye (kartta borç, limit çubuğu), hareketler, "Borç öde", "Harcama/İşlem ekle", hesabı sil (onaylı) |
@@ -94,6 +94,18 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 - `=`, `+`, `-`, `@` ile başlayan metinlerin başına `'` eklenir (Excel formül olarak çalıştırmasın).
 - Dosya şifresizdir; paylaşım sayfasıyla gider.
 
+### Karekodla ekleme (`src/lib/qr-invoice.ts`, `src/components/qr-scanner.tsx`)
+
+- Yeni gider formunda sağ üstteki fiş simgesi → **Karekod okut**: kamera açılır, e-Arşiv / e-Fatura / e-Adisyon karekodu çerçeveye gelince okunur. Fener düğmesi var.
+- Karekod GİB'in "Karekod Standardı Kılavuzu"ndaki JSON'dur: tutar (`odenecek`, yoksa `vergidahil`; e-Adisyonda `ödenecek(TRY)`), tarih (`tarih`, YYYY-AA-GG), satıcının vergi numarası (`vkntckn`), belgenin tekil numarası (`ettn`). Tutar ve tarih kesindir.
+- **İşyeri adı karekodda yok.** İlk seferde not olarak yazılır; aynı vergi numarasından sonraki faturada not ve kategori kendiliğinden gelir.
+- **Aynı fatura iki kez eklenmez:** ETTN kayıtlıysa "Bu fatura zaten eklenmiş" (tarih, tutar, not) çıkar; "Vazgeç" ya da "Yine de ekle".
+- Döviz faturası (USD/EUR) doldurulmaz, "tutarı TL olarak elle gir" der. İade faturası gelir (İade kategorisi) olarak doldurulur. Fatura karekodu olmayan (Wi-Fi, bağlantı) karekodlarda tarama sürer, ne olduğunu söyler.
+- Fotoğraf çek / galeriden seç ile gelen fotoğrafta da karekod aranır (e-postayla gelen faturanın ekran görüntüsü gibi): varsa tutar ve tarih karekoddan, işyeri adı fotoğraftaki yazıdan alınır.
+- Görüntü kaydedilmez, hiçbir yere gönderilmez. Canlı okuma `expo-camera` (ML Kit); fotoğraftaki karekod kendi modülümüzde (ML Kit, uygulamanın içinde).
+- Yazar kasa (ÖKC) fişlerinde fatura karekodu yok; e-belge karekodu yalnızca doğrulama bağlantısı taşıyor (tutar yok). Bunlar için "Fotoğraf çek".
+- Kayıtta `seller_id` ve `doc_id` sütunları (şema v11).
+
 ### Fişten okuma (`src/lib/receipt.ts`, `src/ocr/`, `modules/akce-ocr/`)
 
 - Yeni gider formunda sağ üstteki fiş simgesi → "Fotoğraf çek" ya da "Galeriden seç". Tutar, tarih, not (işyeri adı) ve kategori doldurulur; altında "Fişten okundu: … Kaydetmeden önce kontrol et." yazar. Kaydetmek yine kullanıcıda.
@@ -132,7 +144,7 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 
 | Ne | Nerede | Nasıl |
 |---|---|---|
-| Hesaplar ve işlemler | `akce.db` (SQLite) | **SQLCipher** ile şifreli. Tutarlar kuruş cinsinden tam sayı. Şema sürümü `PRAGMA user_version` ile (şu an 10: v3 transfer için `to_account_id`, v4 kartta `statement_day` ve `due_day`, v5 işlemde `installments`, v6 `recurring` tablosu, v7 `budgets` tablosu, v8 `settings` tablosu, v9 işlemde `paid_installments`, v10 `categories` tablosu). Geçişler tek işlemde yapılır, yarım kalmaz. Yabancı anahtarlar açık. |
+| Hesaplar ve işlemler | `akce.db` (SQLite) | **SQLCipher** ile şifreli. Tutarlar kuruş cinsinden tam sayı. Şema sürümü `PRAGMA user_version` ile (şu an 11: v3 transfer için `to_account_id`, v4 kartta `statement_day` ve `due_day`, v5 işlemde `installments`, v6 `recurring` tablosu, v7 `budgets` tablosu, v8 `settings` tablosu, v9 işlemde `paid_installments`, v10 `categories` tablosu, v11 işlemde `seller_id` ve `doc_id`). Geçişler tek işlemde yapılır, yarım kalmaz. Yabancı anahtarlar açık. |
 | Veritabanı anahtarı | Güvenli kasa (Android Keystore) | İlk açılışta rastgele 256 bit; yalnızca bu cihazda, cihaz kilidi açıkken okunur. |
 | PIN | Güvenli kasa | Düz metin değil, tuzlanmış SHA-256 özeti. |
 | Yanlış PIN | Güvenli kasa | 5 yanlıştan sonra 30 sn bekleme, her yeni yanlışta iki katı (en çok 15 dk). Uygulamayı kapatıp açmak sayacı sıfırlamaz. |
@@ -173,5 +185,5 @@ cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
 ## Henüz olmayanlar
 
 - Otomatik yedek hatırlatması.
-- Karekodla işlem ekleme (e-Arşiv/e-Fatura karekodu). iOS'ta fişten okuma (Vision).
+- iOS'ta fiş fotoğrafından okuma (Vision). Karekod okuma iOS'ta çalışacak şekilde yazıldı ama denenmedi.
 - Hazır kategorileri gizleme.

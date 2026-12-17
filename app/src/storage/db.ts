@@ -6,7 +6,7 @@ import { secureDelete, secureGet, secureSet } from './secure';
 
 const DB_NAME = 'akce.db';
 const KEY_NAME = 'akce.dbKey';
-export const DB_VERSION = 10;
+export const DB_VERSION = 11;
 
 export type OpenedDb = { db: SQLite.SQLiteDatabase; encrypted: boolean };
 
@@ -219,6 +219,18 @@ async function migrate(db: SQLite.SQLiteDatabase) {
       COMMIT;
     `);
     version = 10;
+  }
+  if (version === 10) {
+    // v11: karekoddan eklenen işlemde satıcının vergi numarası (aynı işyerinin notunu/kategorisini hatırlamak için)
+    // ve belgenin tekil numarası (ETTN; aynı fatura iki kez eklenmesin).
+    await db.execAsync(`
+      BEGIN;
+      ALTER TABLE transactions ADD COLUMN seller_id TEXT CHECK (seller_id IS NULL OR length(seller_id) BETWEEN 10 AND 11);
+      ALTER TABLE transactions ADD COLUMN doc_id TEXT CHECK (doc_id IS NULL OR length(doc_id) BETWEEN 1 AND 80);
+      PRAGMA user_version = 11;
+      COMMIT;
+    `);
+    version = 11;
   }
   await db.execAsync(`PRAGMA user_version = ${version}`);
 }

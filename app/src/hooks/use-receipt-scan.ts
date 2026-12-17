@@ -2,19 +2,80 @@ import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
 
 import { localDate } from '@/lib/ledger';
-import { parseReceipt, type ReceiptGuess } from '@/lib/receipt';
-import { recognizeText } from '@/ocr/ocr';
+import { parseInvoiceQr, sellerMemory, type QrParse } from '@/lib/qr-invoice';
+import { parseReceipt } from '@/lib/receipt';
+import { readImage } from '@/ocr/ocr';
 import { useAppState } from '@/state/app-state';
 
 export type ScanSource = 'kamera' | 'galeri';
-export type ScanResult = { ok: true; guess: ReceiptGuess } | { ok: false; message: string } | null;
 
-/** Fişi fotoğraftan okur: fotoğraf seç/çek → cihazda yazıya çevir → tutar, tarih, işyeri, kategori tahmini. */
+/** Fişten ya da karekoddan okunanlar; form bunlarla doldurulur, kullanıcı kontrol edip kaydeder. */
+export type ScanGuess = {
+  from: 'karekod' | 'fis';
+  amountKurus: number;
+  date: string | null;
+  note: string | null;
+  category: string | null;
+  /** Yalnızca fişte: tutardan emin değiliz. */
+  unsure: boolean;
+  sellerId: string | null;
+  docId: string | null;
+  docLabel: string | null;
+  refund: boolean;
+};
+export type ScanResult = { ok: true; guess: ScanGuess } | { ok: false; message: string } | null;
+
+export function qrProblemText(r: Extract<QrParse, { ok: false }>): string {
+  switch (r.problem) {
+    case 'baglanti':
+      return 'Bu karekodda yalnızca bir bağlantı var, tutar yok. Fişin fotoğrafını çekerek okutabilirsin.';
+    case 'doviz':
+      return `Bu fatura ${r.currency} cinsinden. Tutarı TL olarak elle gir.`;
+    case 'tutar-yok':
+      return 'Karekodda tutar bulunamadı.';
+    default:
+      return 'Bu bir fatura karekodu değil. e-Arşiv, e-Fatura ya da e-Adisyon karekodunu okut.';
+  }
+}
+
+/** Fiş fotoğrafı ve fatura karekodu: cihazda okunur, hiçbir yere gönderilmez. */
 export function useReceiptScan() {
   const { allowLeave, transactions } = useAppState();
   const [busy, setBusy] = useState(false);
+  const expenses = transactions.filter((t) => t.kind === 'gider');
 
-  const scan = async (source: ScanSource): Promise<ScanResult> => {
+  /** Karekod metninden form verisi. extra: aynı fotoğraftaki yazıdan bulunan işyeri adı ve kategori. */
+  const qrToGuess = (
+    raw: string,
+    extra?: { merchant: string | null; category: string | null },
+  ): { guess: ScanGuess } | { problem: Extract<QrParse, { ok: false }> } => {
+    const r = parseInvoiceQr(raw, localDate());
+    if (!r.ok) return { problem: r };
+    const q = r.qr;
+    const known = sellerMemory(q.sellerId, transactions);
+    return {
+      guess: {
+        from: 'karekod',
+        amountKurus: q.amountKurus,
+        date: q.date,
+        note: known?.note ?? extra?.merchant ?? null,
+        category: q.refund ? 'iade' : (known?.category ?? extra?.category ?? null),
+        unsure: false,
+        sellerId: q.sellerId,
+        docId: q.docId,
+        docLabel: q.docLabel,
+        refund: q.refund,
+      },
+    };
+  };
+
+  /** Canlı taramada okunan karekod. */
+  const fromQr = (raw: string): ScanResult => {
+    const r = qrToGuess(raw);
+    return 'guess' in r ? { ok: true, guess: r.guess } : { ok: false, message: qrProblemText(r.problem) };
+  };
+
+  const scanPhoto = async (source: ScanSource): Promise<ScanResult> => {
     // Kamera/galeri uygulamadan çıkmak sayılır: dönüşte kilit ekranı açılmasın.
     allowLeave();
     let uri: string;
@@ -43,9 +104,18 @@ export function useReceiptScan() {
 
     setBusy(true);
     try {
-      const lines = await recognizeText(uri);
-      const history = transactions.filter((t) => t.kind === 'gider').map((t) => ({ note: t.note, category: t.category }));
+      const { lines, codes } = await readImage(uri);
+      const history = expenses.map((t) => ({ note: t.note, category: t.category }));
       const guess = parseReceipt(lines, localDate(), history);
+      // Fatura karekodu varsa tutar ve tarih ondan (kesin); işyeri adı yazıdan.
+      let qrProblem: Extract<QrParse, { ok: false }> | null = null;
+      for (const code of codes) {
+        const r = qrToGuess(code, { merchant: guess.merchant, category: guess.category });
+        if ('guess' in r) return { ok: true, guess: r.guess };
+        // Fiş üstünde başka karekod (bağlantı, ödeme) olabilir: yalnızca faturaya ait sorunları söyle.
+        if (r.problem.problem === 'doviz' || r.problem.problem === 'tutar-yok') qrProblem ??= r.problem;
+      }
+      if (qrProblem) return { ok: false, message: qrProblemText(qrProblem) };
       if (guess.amountKurus === null) {
         return {
           ok: false,
@@ -55,7 +125,21 @@ export function useReceiptScan() {
               : 'Fişte toplam tutar bulunamadı. Daha yakından çekmeyi dene ya da tutarı elle gir.',
         };
       }
-      return { ok: true, guess };
+      return {
+        ok: true,
+        guess: {
+          from: 'fis',
+          amountKurus: guess.amountKurus,
+          date: guess.date,
+          note: guess.merchant,
+          category: guess.category,
+          unsure: guess.confidence === 'dusuk',
+          sellerId: null,
+          docId: null,
+          docLabel: null,
+          refund: false,
+        },
+      };
     } catch {
       return { ok: false, message: 'Fiş okunamadı. Tekrar dene ya da tutarı elle gir.' };
     } finally {
@@ -63,5 +147,5 @@ export function useReceiptScan() {
     }
   };
 
-  return { scan, busy };
+  return { scanPhoto, fromQr, busy };
 }

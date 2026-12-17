@@ -67,9 +67,16 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Akçe, fişin fotoğrafını çekip tutarı okuyabilmek için kameranı kullanır. Fotoğraf telefonda kalır.",
+          "cameraPermission": "Akçe, faturadaki karekodu ve fişin fotoğrafını okuyabilmek için kameranı kullanır. Görüntü telefonda kalır.",
           "photosPermission": "Akçe, seçtiğin fiş fotoğrafındaki tutarı okur. Fotoğraf telefonda kalır.",
           "microphonePermission": false
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Akçe, faturadaki karekodu ve fişin fotoğrafını okuyabilmek için kameranı kullanır. Görüntü telefonda kalır.",
+          "recordAudioAndroid": false
         }
       ]
     ],

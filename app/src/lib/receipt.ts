@@ -165,7 +165,8 @@ export function findDate(rows: string[], today: string): string | null {
 
 const SKIP_ROW =
   /^(GARANTI|AKBANK|YAPI\s*KREDI|IS\s*BANKASI|ZIRAAT|VAKIF|HALKBANK|QNB|DENIZBANK|ING|TEB|ENPARA|KUVEYT|ALBARAKA|SEKERBANK|FIS|BILGI\s*FISI|E-?ARSIV|E-?FATURA|FATURA|TARIH|SAAT|NO\b|TEL|VKN|TCKN|V\.?\s*D|VERGI|MERSIS|ADRES|HOS\s*GELDINIZ|TESEKKUR|KASIYER|KASA|POS|SATIS|MUSTERI|SIPARIS|MASA|ADISYON|WWW|HTTP)/;
-const ADDRESS = /\b(MAH|MAHALLESI|CAD|CADDESI|SOK|SOKAK|SK|BULV|BULVARI|NO:|KAT|DAIRE|APT|IL[CÇ]E|PK)\b/;
+// Adres satırı. Türkçe harfleriyle büyütülmüş satıra uygulanır: "ŞOK" market adı "SOK." (sokak) sanılmasın.
+const ADDRESS = /\b(MAH|CAD|SOK|SK|BULV|KAT|APT|PK)\b|NO\s*:|DA[İI]RE|[İI]LÇE|MAHALLES|CADDES|SOKA[KĞ]|BULVAR/;
 const COMPANY_TAIL = new Set([
   'AS',
   'A.S',
@@ -212,7 +213,9 @@ export function findMerchant(rows: string[]): string | null {
     const f = foldUpper(row).trim();
     const letters = (f.match(/[A-Z]/g) ?? []).length;
     const digits = (f.match(/\d/g) ?? []).length;
-    if (letters < 3 || digits > letters || SKIP_ROW.test(f) || ADDRESS.test(f)) continue;
+    if (letters < 3 || digits > letters || SKIP_ROW.test(f) || ADDRESS.test(row.toLocaleUpperCase('tr-TR'))) continue;
+    // Tutarlı satır (TOPLAM *87,00, ürün satırı) işyeri adı değildir.
+    if (amountsIn(row).length > 0) continue;
     const words = row.trim().split(/\s+/);
     const keep: string[] = [];
     for (const w of words) {
