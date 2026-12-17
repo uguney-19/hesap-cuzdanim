@@ -29,7 +29,9 @@ import {
 } from '@/lib/ledger';
 import { useMoney } from '@/hooks/use-money';
 import { ocrAvailable, type ReceiptPhoto } from '@/ocr/ocr';
+import { ocrLeft, ocrLeftText, ocrUsed } from '@/lib/premium';
 import { useAppState, type Account, type Transaction } from '@/state/app-state';
+import { usePremium } from '@/state/premium';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', 'sil'];
 const INSTALLMENT_OPTIONS = [1, 2, 3, 4, 5, 6, 9, 12, 18, 24];
@@ -56,7 +58,19 @@ export type TxFormPreset = { kind?: TxKind; accountId?: string; toId?: string };
 export function TxForm({ editing, preset }: { editing?: Transaction; preset?: TxFormPreset }) {
   const { categoryById, of: categoriesOf } = useCategories();
   const { formatTL } = useMoney();
-  const { accounts, transactions, addTransaction, updateTransaction, deleteTransaction, allowLeave, receiptPhoto, removeReceiptPhoto } = useAppState();
+  const {
+    accounts,
+    transactions,
+    addTransaction,
+    updateTransaction,
+    deleteTransaction,
+    allowLeave,
+    receiptPhoto,
+    removeReceiptPhoto,
+    ocrUsage,
+    countOcrScan,
+  } = useAppState();
+  const premium = usePremium();
   const today = localDate();
   const tDefaults = transferDefaults(transactions, accounts);
   const valid = (id?: string | null) => (id && accounts.some((a) => a.id === id) ? id : undefined);
@@ -136,6 +150,9 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
 
   // Fiş ve fatura karekodu: yalnızca yeni giderde. Okunan alanlar doldurulur, kullanıcı kontrol edip kaydeder.
   const canScan = (ocrAvailable || QR_LIVE) && !editing && kind === 'gider';
+  // Ücretsiz kullanımda ayda belli sayıda fiş fotoğrafı; Premium satın alınamıyorsa (Play yok, internet yok) sınır yok.
+  const ocrLimited = premium.canSell && !premium.isPremium;
+  const ocrRemaining = ocrLeft(ocrUsed(ocrUsage, today));
   const applyGuess = (g: ScanGuess) => {
     setDupe(null);
     const k: EntryKind = g.refund ? 'gelir' : 'gider';
@@ -181,6 +198,8 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
     setScanError(null);
     setDupe(null);
     const r = await scanPhoto(source);
+    // Yazı okunduysa hak kullanılmış sayılır (vazgeçme, izin ya da boş fotoğraf sayılmaz).
+    if (r?.raw) void countOcrScan();
     if (r) {
       setScanRaw(r.raw || null);
       setPhoto(r.photo ?? null);
@@ -478,12 +497,29 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
             ) : (
               <>
                 {QR_LIVE && <Button title="Karekod okut" onPress={() => { setScanError(null); setQrOpen(true); }} />}
-                {ocrAvailable && (
-                  <View style={styles.scanRow}>
-                    <Button kind="outline" title="Fotoğraf çek" onPress={() => readPhoto('kamera')} style={{ flex: 1 }} />
-                    <Button kind="outline" title="Galeriden seç" onPress={() => readPhoto('galeri')} style={{ flex: 1 }} />
+                {ocrAvailable && ocrLimited && ocrRemaining === 0 ? (
+                  <View style={styles.dupeBox} accessibilityLiveRegion="polite">
+                    <AppText style={styles.paidTitle}>{ocrLeftText(0)}</AppText>
+                    <AppText style={styles.paidSub}>
+                      Karekod okutmak sınırsız. Premium ile fiş fotoğrafı da sınırsız okunur; hak her ayın başında yenilenir.
+                    </AppText>
+                    <Button title="Premium'a bak" onPress={() => router.push('/premium')} />
                   </View>
-                )}
+                ) : ocrAvailable ? (
+                  <>
+                    <View style={styles.scanRow}>
+                      <Button kind="outline" title="Fotoğraf çek" onPress={() => readPhoto('kamera')} style={{ flex: 1 }} />
+                      <Button kind="outline" title="Galeriden seç" onPress={() => readPhoto('galeri')} style={{ flex: 1 }} />
+                    </View>
+                    {ocrLimited && (
+                      <Pressable accessibilityRole="link" onPress={() => router.push('/premium')} style={styles.rawLink}>
+                        <AppText style={styles.ocrLeft}>
+                          {ocrLeftText(ocrRemaining)} <AppText style={styles.rawLinkText}>Premium’da sınırsız</AppText>
+                        </AppText>
+                      </Pressable>
+                    )}
+                  </>
+                ) : null}
               </>
             )}
             {scanError && !dupe && (
@@ -584,6 +620,7 @@ const styles = StyleSheet.create({
   scanRow: { flexDirection: 'row', gap: 10 },
   rawLink: { alignSelf: 'center', paddingVertical: 6, paddingHorizontal: 10, marginTop: -6 },
   rawLinkText: { fontSize: 13, color: Colors.accent, textDecorationLine: 'underline' },
+  ocrLeft: { fontSize: 13, color: Colors.textSecondary, textAlign: 'center' },
   dupeBox: { gap: 8, padding: 14, borderRadius: Radius.card, backgroundColor: Colors.surface1 },
   scanBusy: { textAlign: 'center', paddingVertical: 14, color: Colors.textSecondary },
   scanError: { fontSize: 14, color: Colors.expense },

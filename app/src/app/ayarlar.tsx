@@ -15,6 +15,7 @@ import { CARD_HOUR, DAILY_HOUR } from '@/lib/reminders';
 import { AUTO_LOCK_OPTIONS } from '@/storage/settings';
 import { permission, requestPermission, type Permission } from '@/notify/notify';
 import { useAppState } from '@/state/app-state';
+import { usePremium } from '@/state/premium';
 
 export default function AyarlarScreen() {
   return (
@@ -29,6 +30,7 @@ export default function AyarlarScreen() {
  */
 function Settings() {
   const { settings, setHideAmounts, updateSetting, biometric, biometricSupported, setBiometricEnabled, lastBackupAt, allowLeave } = useAppState();
+  const premium = usePremium();
   const [bioError, setBioError] = useState('');
   const { transactions } = useAppState();
   const exportCsv = useCsvExport();
@@ -74,6 +76,23 @@ function Settings() {
         <AppText variant="heading" accessibilityRole="header">
           Ayarlar
         </AppText>
+
+        {premium.available && (
+          <Section label="ABONELİK">
+            <NavRow
+              title="Akçe Premium"
+              sub={
+                premium.isPremium
+                  ? 'Premium üyesin · aboneliği yönet'
+                  : premium.status === 'beklemede'
+                    ? 'Ödeme onay bekliyor'
+                    : 'Sınırsız fiş okuma ve gelecek özellikler'
+              }
+              last
+              onPress={() => router.push('/premium')}
+            />
+          </Section>
+        )}
 
         <Section label="GÜVENLİK">
           <NavRow title="PIN'i değiştir" sub="4 haneli uygulama kilidi" onPress={() => router.push('/pin-degistir')} />

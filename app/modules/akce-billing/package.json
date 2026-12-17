@@ -1,0 +1,6 @@
+{
+  "name": "akce-billing",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Akçe Premium aboneliği: Google Play Faturalandırma Kitaplığı (Android)."
+}

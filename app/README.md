@@ -136,6 +136,14 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 - İzin: yalnızca kamera, yalnızca "Fotoğraf çek"e basınca istenir. Galeri, Android'in fotoğraf seçicisiyle izinsiz açılır. Mikrofon izni engelli. Android 9 ve altında kamera açılmazsa galeriden seçmek önerilir.
 - Web'de ve iOS'ta şimdilik yok (simge görünmez). Geliştirmede web'de denemek için `globalThis.__akceOcrFake` sahte satırları kullanılır.
 
+### Akçe Premium (`src/lib/premium.ts`, `src/state/premium.tsx`, `src/app/premium.tsx`, `modules/akce-billing/`)
+
+- **Tek abonelik, iki plan:** Google Play'de `akce_premium` ürünü, `aylik` ve `yillik` temel planları; ücretsiz deneme `deneme-7-gun` teklifi. Fiyat, deneme ve para birimi Google Play'den okunur; Play Console kurulumu `docs/06-premium-kurulum.md`'de.
+- **Yerel modül `modules/akce-billing`** (Android, Google Play Faturalandırma Kitaplığı 9): ürünleri listeler, satın alma penceresini açar, satın alımı onaylar (3 gün içinde onaylanmazsa Google iade eder) ve etkin aboneliği sorar. Uygulamanın sunucusu yok; durum her açılışta ve uygulamaya her dönüşte Google Play'den sorulur.
+- **Ücretsiz sınır:** fiş fotoğrafı ayda 10 kez okunur (yazı çıktıysa sayılır; sayaç ayarlar tablosunda `ocrUsage`, ay değişince sıfırlanır). Karekod sınırsız. Sınır yalnızca Premium satın alınabilirken uygulanır: Google Play ya da fiyatlar yoksa kimse engellenmez.
+- **Premium ekranı:** planlar (yıllık önce, "%… tasarruf" ve aylık karşılığı), deneme varsa "7 gün ücretsiz dene", altında Google Play kurallarına göre açık koşullar (fiyat, dönem, otomatik yenileme, iptal). "Satın alımları geri yükle" ve Premium üyelere "Aboneliği yönet" (Google Play abonelikler sayfası).
+- **Web'de denemek için:** geliştirmede `globalThis.__akceBillingFake` ile sahte Google Play verilebilir (`src/billing/billing.ts`).
+
 ### Otomatik kilit
 
 - Arka planda ayarlanan süreden (varsayılan 5 dk) uzun kalınca kilitlenir ve bellekteki veri bırakılır. Uygulamanın kendi açtığı paylaşım, dosya seçici, bildirim izni ve telefon ayarları ekranlarında 15 dakikaya kadar kilitlenmez (`allowLeave`).

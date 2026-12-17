@@ -21,6 +21,7 @@ import type { ReceiptPhoto } from '@/ocr/ocr';
 import { setSecureWindow } from '@/ocr/secure-window';
 import { snoozeDate } from '@/lib/backup-reminder';
 import { clearPin, getBiometricPref, hasPin, resetFailures, savePin, setBiometricPref, verifyPin, type VerifyResult } from '@/storage/pin';
+import { ocrUsageAfterScan } from '@/lib/premium';
 import { DEFAULT_SETTINGS, loadMeta, loadSettings, saveMeta, saveSetting, type Settings } from '@/storage/settings';
 
 export type { Account, AccountType } from '@/storage/accounts';
@@ -92,6 +93,9 @@ type Ctx = {
   /** Yedek hatırlatması "Sonra" dendiyse bu tarihe (YYYY-AA-GG) kadar susar. */
   backupSnoozeUntil: string | null;
   snoozeBackup: () => Promise<void>;
+  /** Bu ayki fiş fotoğrafı okuma sayacı ("YYYY-AA:sayı"); ücretsiz kullanımın aylık sınırı için. */
+  ocrUsage: string | null;
+  countOcrScan: () => Promise<void>;
   /** Kullanıcının eklediği kategoriler (gizlenenler dahil). Ekranlarda `useCategories()` ile. */
   customCategories: Category[];
   addCategory: (c: { kind: EntryKind; label: string; icon: string }) => Promise<Category | null>;
@@ -120,6 +124,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [biometricSupported, setBiometricSupported] = useState(false);
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
   const [backupSnoozeUntil, setBackupSnoozeUntil] = useState<string | null>(null);
+  const [ocrUsage, setOcrUsage] = useState<string | null>(null);
   const [customCategories, setCustomCategories] = useState<Category[]>([]);
   useEffect(() => setCategoryRegistry(customCategories), [customCategories]);
   // Ekran görüntüsü engeli: ayar veritabanından yüklenince (kilit açılınca) uygulanır.
@@ -206,6 +211,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setSettings(await loadSettings(db));
     setLastBackupAt(await loadMeta(db, 'lastBackupAt'));
     setBackupSnoozeUntil(await loadMeta(db, 'backupSnoozeUntil'));
+    setOcrUsage(await loadMeta(db, 'ocrUsage'));
     setCustomCategories(await listCategories(db));
   }, [db]);
 
@@ -360,6 +366,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       setBiometric(false);
       setLastBackupAt(null);
       setBackupSnoozeUntil(null);
+      setOcrUsage(null);
       setCustomCategories([]);
       // Yeni, boş ve yeni anahtarla şifreli veritabanı.
       const opened = await openDb();
@@ -383,6 +390,13 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       const until = snoozeDate(localDate());
       await saveMeta(db, 'backupSnoozeUntil', until);
       setBackupSnoozeUntil(until);
+    },
+    ocrUsage,
+    countOcrScan: async () => {
+      if (!db) return;
+      const next = ocrUsageAfterScan(await loadMeta(db, 'ocrUsage'), localDate());
+      await saveMeta(db, 'ocrUsage', next);
+      setOcrUsage(next);
     },
     customCategories,
     addCategory: async (c) => {

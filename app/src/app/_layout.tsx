@@ -16,6 +16,7 @@ import { StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/ui';
 import { Colors } from '@/constants/theme';
 import { AppStateProvider, useAppState } from '@/state/app-state';
+import { PremiumProvider } from '@/state/premium';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -30,8 +31,10 @@ export default function RootLayout() {
   });
   return (
     <AppStateProvider>
-      <StatusBar style="light" />
-      <Gate fontsReady={fontsLoaded || !!fontError} />
+      <PremiumProvider>
+        <StatusBar style="light" />
+        <Gate fontsReady={fontsLoaded || !!fontError} />
+      </PremiumProvider>
     </AppStateProvider>
   );
 }
@@ -65,6 +68,7 @@ function Gate({ fontsReady }: { fontsReady: boolean }) {
       <Stack.Screen name="butce" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="raporlar" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="ayarlar" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="premium" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="pin-degistir" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="verileri-sil" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="yedek-al" options={{ animation: 'slide_from_right' }} />

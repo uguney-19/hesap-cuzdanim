@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'app.akce'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.akcebilling"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  // Abonelik satın alma ve doğrulama Google Play üzerinden; uygulamanın kendi sunucusu yok.
+  implementation 'com.android.billingclient:billing:9.2.1'
+}
