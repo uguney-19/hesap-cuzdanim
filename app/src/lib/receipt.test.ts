@@ -343,3 +343,101 @@ test('fatura tablosu: başlık sütunları değil ÖDENECEK TUTAR esas', () => {
   assert.equal(g.amountKurus, 1_200_00);
   assert.equal(g.merchant, 'Teknosa');
 });
+
+// Kullanıcının gönderdiği gerçek etiket (Çitlekçi, tartılı kabak çekirdeği). Fotoğraf 90° yan çekilmiş:
+// satırlar dikey; ML Kit her satırın eğimini +90° verir.
+function rotated90(rows: [string, number][][]): R.OcrLine[] {
+  // Dik konumdaki (x, y) → fotoğrafta (W - y, x): saat yönünde 90°.
+  const W = 2000;
+  return rows.flatMap((cells, i) =>
+    cells.map(([text, x]) => {
+      const y = 300 + i * 70;
+      const w = text.length * 22;
+      const h = 40;
+      return { text, left: W - (y + h), top: x, right: W - y, bottom: x + w, angle: 90, width: w, height: h };
+    }),
+  );
+}
+
+test('gerçek tartı etiketi (yan çekilmiş): Çitlekçi - Kabak Çekirdeği - 0,488 kg, tutar 187,88', () => {
+  const upright: [string, number][][] = [
+    [['Çitlekçi', 500]],
+    [['KABAK CEKIRDEGI SUTL', 120]],
+    [
+      ['T.E.T.T.', 120],
+      ['09-04-27', 420],
+      ['İŞLETME KAYIT NO', 700],
+    ],
+    [['TR-19-K-009628', 700]],
+    [
+      ['B FİYAT', 120],
+      ['NET AĞIRLIK', 420],
+      ['TUTAR', 760],
+    ],
+    [
+      ['385.00', 120],
+      ['0,488', 440],
+      ['187,88', 740],
+    ],
+    [['citlekci.com.tr', 700]],
+    [['2 7550031 004888', 120]],
+  ];
+  const g = R.parseReceipt(rotated90(upright), TODAY);
+  assert.equal(g.amountKurus, 187_88);
+  assert.equal(g.note, 'Çitlekçi - Kabak Cekirdegi Sutl - 0,488 kg');
+  assert.equal(g.date, null); // T.E.T.T. ileri tarih; form bugünü kullanır
+  assert.equal(g.category, 'market');
+  // Logo okunamazsa işyeri adı internet adresinden
+  const noLogo = R.parseReceipt(rotated90(upright.slice(1)), TODAY);
+  assert.equal(noLogo.note, 'Citlekci - Kabak Cekirdegi Sutl - 0,488 kg');
+  // Dik çekilmiş hali de aynı sonucu verir
+  assert.equal(R.parseReceipt(grid(upright), TODAY).note, 'Çitlekçi - Kabak Cekirdegi Sutl - 0,488 kg');
+});
+
+test('gerçek etiket (Çitlekçi): yan çekilmiş fotoğraf, TUTAR altındaki tutar, ağırlık, web adresinden işyeri', () => {
+  // Fotoğraftaki konumlar (etiket 90° dönük: satırlar dikey, yazı yukarıdan aşağı akıyor).
+  const L = (text: string, left: number, right: number, top: number, bottom: number): R.OcrLine => ({
+    text,
+    left,
+    right,
+    top,
+    bottom,
+    angle: 90,
+  });
+  const lines = [
+    L('KABAK CEKIRDEGI SUTL', 1035, 1110, 170, 1010),
+    L('T. E. T. T.', 970, 1000, 170, 400),
+    L('09-04-27', 970, 1000, 540, 680),
+    L('İŞLETME KAYIT NO', 970, 1000, 830, 1120),
+    L('TR-19-K-009628', 925, 955, 830, 1120),
+    L('B FİYAT', 880, 910, 170, 330),
+    L('NET AĞIRLIK', 875, 910, 560, 850),
+    L('385.00', 785, 855, 170, 370),
+    L('0,488', 785, 850, 600, 780),
+    L('TUTAR', 785, 850, 900, 1080),
+    L('187,88', 610, 760, 730, 1080),
+    L('citlekci.com.tr', 520, 560, 680, 1150),
+    L('2 755031 004888 3', 455, 490, 170, 1060),
+  ];
+  const g = R.parseReceipt(lines, TODAY);
+  assert.equal(g.amountKurus, 187_88);
+  assert.equal(g.note, 'Citlekci - Kabak Cekirdegi Sutl - 0,488 kg');
+  assert.equal(g.date, null); // T.E.T.T. 2027: ileri tarih
+  assert.equal(g.category, 'market');
+  // Logo da okunduysa aynı sonuç
+  const withLogo = R.parseReceipt([L('Citlekci', 1150, 1230, 500, 760), ...lines], TODAY);
+  assert.equal(withLogo.note, 'Citlekci - Kabak Cekirdegi Sutl - 0,488 kg');
+  assert.equal(withLogo.amountKurus, 187_88);
+  // Ters yönde (yazı aşağıdan yukarı, -90°) çekilse de
+  const flipped = lines.map((l) => ({
+    ...l,
+    left: 1300 - l.right,
+    right: 1300 - l.left,
+    top: 1300 - l.bottom,
+    bottom: 1300 - l.top,
+    angle: -90,
+  }));
+  const f = R.parseReceipt(flipped, TODAY);
+  assert.equal(f.amountKurus, 187_88);
+  assert.equal(f.note, 'Citlekci - Kabak Cekirdegi Sutl - 0,488 kg');
+});

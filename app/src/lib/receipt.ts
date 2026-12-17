@@ -9,7 +9,18 @@
  */
 
 /** angle: satırın eğimi (derece, saat yönü artı); fotoğraf eğik çekildiyse satırlar buna göre düzeltilir. */
-export type OcrLine = { text: string; left: number; top: number; right: number; bottom: number; angle?: number };
+export type OcrLine = {
+  text: string;
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  /** Satırın eğimi (derece). Yan çekilmiş fotoğrafta ±90. */
+  angle?: number;
+  /** Döndürülmemiş satırın yazı yüksekliği ve uzunluğu (köşe noktalarından). */
+  height?: number;
+  width?: number;
+};
 
 export type ReceiptGuess = {
   amountKurus: number | null;
@@ -24,6 +35,32 @@ export type ReceiptGuess = {
 };
 
 export type ReceiptItem = { name: string; qty: string | null };
+
+/**
+ * Kelimeyi baş harfi büyük yazar. Satırda hiç Türkçe harf yoksa yazıcı Türkçe harf basamıyordur:
+ * "CEKIRDEGI" → "Cekirdegi" (I → i; Türkçe kuralla "Cekırdegı" olurdu). Türkçe harf varsa Türkçe kural.
+ */
+export function titleWord(w: string, context: string): string {
+  const ascii = !/[İŞĞÜÖÇışğüöç]/.test(context);
+  if (!ascii) return w.charAt(0).toLocaleUpperCase('tr-TR') + w.slice(1).toLocaleLowerCase('tr-TR');
+  // Ünlü uyumu: I'nın önündeki (yoksa arkasındaki) ünlü kalınsa (A, O, U) ı, inceyse i. "KIYMA" → Kıyma, "CEKIRDEGI" → Cekirdegi.
+  const up = w.toUpperCase();
+  const vowel = (c: string) => 'AEIOU'.includes(c);
+  let out = '';
+  for (let k = 0; k < up.length; k++) {
+    const c = up[k];
+    if (c !== 'I') {
+      out += k === 0 ? c : c.toLowerCase();
+      continue;
+    }
+    let ref = '';
+    for (let j = k - 1; j >= 0 && !ref; j--) if (vowel(up[j]) && up[j] !== 'I') ref = up[j];
+    for (let j = k + 1; j < up.length && !ref; j++) if (vowel(up[j]) && up[j] !== 'I') ref = up[j];
+    const dotless = ref === 'A' || ref === 'O' || ref === 'U';
+    out += k === 0 ? (dotless ? 'I' : 'İ') : dotless ? 'ı' : 'i';
+  }
+  return out;
+}
 
 /** Büyük harf, Türkçe harfler sadeleşmiş: "Kredi Kartı" → "KREDI KARTI". Karşılaştırma için. */
 export function foldUpper(s: string): string {
@@ -61,15 +98,20 @@ export function groupRowItems(lines: OcrLine[]): GridRow[] {
   const hasBoxes = clean.some((l) => l.bottom > l.top);
   if (!hasBoxes) return clean.map((l, i) => ({ text: l.text.trim(), cells: [{ text: l.text.trim(), x0: i, x1: i }] }));
   const angles = clean.filter((l) => typeof l.angle === 'number' && Number.isFinite(l.angle)).map((l) => l.angle!);
-  const theta = (Math.max(-30, Math.min(30, median(angles))) * Math.PI) / 180;
+  const theta = (median(angles) * Math.PI) / 180;
   const cos = Math.cos(theta);
   const sin = Math.sin(theta);
+  const sideways = Math.abs(sin) > 0.7;
   const pts = clean.map((l) => {
     const x = (l.left + l.right) / 2;
     const y = (l.top + l.bottom) / 2;
     const xr = x * cos + y * sin;
-    const half = ((l.right - l.left) / 2) * cos;
-    return { l, x: xr, x0: xr - half, x1: xr + half, cy: -x * sin + y * cos, h: Math.max(1, l.bottom - l.top) * Math.max(0.5, cos) };
+    // Yan dönmüş satırda kutunun eni yazı yüksekliği, boyu satır uzunluğudur.
+    const boxW = l.right - l.left;
+    const boxH = l.bottom - l.top;
+    const len = l.width ?? (sideways ? boxH : boxW * Math.abs(cos));
+    const h = l.height ?? (sideways ? boxW : boxH * Math.max(0.5, Math.abs(cos)));
+    return { l, x: xr, x0: xr - len / 2, x1: xr + len / 2, cy: -x * sin + y * cos, h: Math.max(1, h) };
   });
   pts.sort((a, b) => a.cy - b.cy);
   const rows: { cy: number; h: number; items: typeof pts }[] = [];
@@ -158,6 +200,20 @@ const LABELS: Label[] = [
 const NOT_TOTAL = /(TOPKDV|T[O0]P\s*KDV|KDV\s*T[O0]P|T[O0]P[L1I]AM\s*KDV|INDIRIM|ISKONTO|PARA\s*USTU|BAKIYE|PUAN|ADET|MIKTAR)/;
 const PAYMENT = /(KREDI\s*KART|K\.?\s*KART|BANKA\s*KART|NAKIT|POS)/;
 
+/** En yüksek puanlı etiketin satırdaki bitişi: tutar etiketin sağında (ya da altında) aranır, solundakiler başka sütundur. */
+function labelEnd(folded: string): number {
+  let best = 0;
+  let end = 0;
+  for (const l of LABELS) {
+    const m = new RegExp(l.re.source).exec(folded);
+    if (m && l.score >= best) {
+      best = l.score;
+      end = (m.index ?? 0) + m[0].length;
+    }
+  }
+  return end;
+}
+
 function labelScore(folded: string): number {
   if (NOT_TOTAL.test(folded)) return 0;
   let best = 0;
@@ -180,7 +236,8 @@ function findTotalScored(rows: string[]): { kurus: number; confidence: 'yuksek' 
     const score = labelScore(f);
     if (!score) return;
     // Tutar aynı satırda yoksa bir alttakine bak (etiket üstte, tutar altta basılmış olabilir).
-    let a = amounts[i];
+    // "385.00  0,488  TUTAR" satırında 385.00 birim fiyat sütunudur: yalnızca etiketin sağındakiler.
+    let a = amountsIn(rows[i].slice(labelEnd(f))).filter((x) => !x.unit);
     let s = score;
     // Alt satır başka bir kalem olmamalı: yalnızca tutar (ve TL/yıldız) içersin.
     if (a.length === 0 && i + 1 < rows.length && !labelScore(folded[i + 1]) && (folded[i + 1].match(/[A-Z]/g) ?? []).length <= 3) {
@@ -301,7 +358,7 @@ export function findMerchant(rows: string[]): string | null {
       .replace(/[*#=_|]+/g, ' ')
       .trim()
       .split(/\s+/)
-      .map((w) => w.charAt(0).toLocaleUpperCase('tr-TR') + w.slice(1).toLocaleLowerCase('tr-TR'))
+      .map((w) => titleWord(w, row))
       .join(' ')
       .slice(0, 40)
       .trim();
@@ -337,7 +394,7 @@ function cleanItemName(raw: string): string {
     .map((w) => {
       const f = foldUpper(w).replace(/\.$/, '');
       if (UNIT_NAME[f] && w.length <= 4) return UNIT_NAME[f];
-      return w.charAt(0).toLocaleUpperCase('tr-TR') + w.slice(1).toLocaleLowerCase('tr-TR');
+      return titleWord(w, raw);
     })
     .join(' ');
   return t.slice(0, 30).trim();
@@ -346,8 +403,22 @@ function cleanItemName(raw: string): string {
 function nameLike(row: string): boolean {
   const f = foldUpper(row);
   const letters = (f.match(/[A-Z]/g) ?? []).length;
+  // Tutarlar, KDV oranı ve miktar dışındaki rakamlar.
+  const digits = (
+    f
+      .replace(AMOUNT_RE, ' ')
+      .replace(/%\s?\d{1,2}/g, ' ')
+      .replace(/\d+([.,]\d+)?\s*(KG|GR|LT|ML|AD)/g, ' ')
+      .match(/\d/g) ?? []
+  ).length;
+  // "TR-19-K-009628" gibi kayıt/kod satırları ürün adı değildir.
   return (
-    letters >= 3 && !NOT_ITEM.test(f) && !JUNK_ROW.test(f) && !SKIP_ROW.test(f.trim()) && !ADDRESS.test(row.toLocaleUpperCase('tr-TR'))
+    letters >= 3 &&
+    digits <= letters &&
+    !NOT_ITEM.test(f) &&
+    !JUNK_ROW.test(f) &&
+    !SKIP_ROW.test(f.trim()) &&
+    !ADDRESS.test(row.toLocaleUpperCase('tr-TR'))
   );
 }
 
@@ -452,6 +523,10 @@ const CATEGORY_WORDS: [string, string[]][] = [
       'MANAV',
       'KASAP',
       'TARIM KREDI',
+      'KURUYEMIS',
+      'KURU YEMIS',
+      'CEKIRDEK',
+      'CEKIRDEGI',
     ],
   ],
   [
@@ -602,6 +677,18 @@ export function inlineWeight(rows: string[]): string | null {
   return null;
 }
 
+/** Fişteki web adresinden işyeri adı: "www.citlekci.com.tr" → "Citlekci". */
+export function siteName(rows: string[]): string | null {
+  for (const r of rows) {
+    const m = /(?:www\.)?([a-z0-9][a-z0-9-]{2,30})\.(?:com|net|org|biz|shop|store)(?:\.tr)?\b/i.exec(r);
+    if (m && !/^(www|http|https|mail|gmail|hotmail|e-?arsiv|efatura|gib)$/i.test(m[1])) {
+      const w = m[1].replace(/-/g, ' ');
+      return w.charAt(0).toLocaleUpperCase('tr-TR') + w.slice(1).toLocaleLowerCase('tr-TR');
+    }
+  }
+  return null;
+}
+
 export function parseReceipt(lines: OcrLine[], today: string, history: { note: string | null; category: string }[] = []): ReceiptGuess {
   const grid = groupRowItems(lines);
   const cols = labelColumns(grid);
@@ -613,6 +700,7 @@ export function parseReceipt(lines: OcrLine[], today: string, history: { note: s
     scored && scored.score >= 90 ? scored : cols.totalKurus !== null ? { kurus: cols.totalKurus, confidence: 'orta' as const } : scored;
   let merchant = findMerchant(rows);
   let items = findItems(rows);
+  const site = siteName(rows);
   const weight = cols.weight ?? inlineWeight(rows);
   if (items.length === 0 && weight) {
     // Tartı etiketi: üstteki ad satırları; birden çoksa ilki işyeri, sonuncusu ürün.
@@ -625,6 +713,8 @@ export function parseReceipt(lines: OcrLine[], today: string, history: { note: s
       items = [{ name: product, qty: weight }];
     }
   }
+  // Logo okunamadıysa işyeri adı alttaki web adresinden ("citlekci.com.tr" → "Citlekci").
+  if (site && (!merchant || items.some((it) => foldUpper(it.name) === foldUpper(merchant!)))) merchant = site;
   return {
     amountKurus: total?.kurus ?? null,
     date: findDate(rows, today),

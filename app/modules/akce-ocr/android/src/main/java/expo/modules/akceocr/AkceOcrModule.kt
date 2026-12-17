@@ -55,6 +55,14 @@ class AkceOcrModule : Module() {
               val angle = if (c != null && c.size >= 2) {
                 Math.toDegrees(kotlin.math.atan2((c[1].y - c[0].y).toDouble(), (c[1].x - c[0].x).toDouble()))
               } else 0.0
+              // Döndürülmemiş satırın uzunluğu (üst kenar) ve yazı yüksekliği (sol kenar).
+              val corners = if (c != null && c.size >= 4) c else null
+              val width = if (corners != null) {
+                kotlin.math.hypot((corners[1].x - corners[0].x).toDouble(), (corners[1].y - corners[0].y).toDouble())
+              } else (box?.width() ?: 0).toDouble()
+              val height = if (corners != null) {
+                kotlin.math.hypot((corners[3].x - corners[0].x).toDouble(), (corners[3].y - corners[0].y).toDouble())
+              } else (box?.height() ?: 0).toDouble()
               lines.add(
                 mapOf(
                   "text" to line.text,
@@ -63,6 +71,8 @@ class AkceOcrModule : Module() {
                   "right" to (box?.right ?: 0),
                   "bottom" to (box?.bottom ?: 0),
                   "angle" to angle,
+                  "width" to width,
+                  "height" to height,
                 )
               )
             }
