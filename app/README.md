@@ -117,6 +117,9 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 - **Eğik ya da yan çekilmiş fotoğraf**: satırların eğimi ve gerçek yüksekliği (ML Kit köşe noktaları) ölçülür, satırlar her açıda (90° yan dahil) düzeltilerek birleştirilir; sağdaki tutar alt satıra kaymaz.
 - Tutar etiketin **sağında ya da altında** aranır: "385.00  0,488  TUTAR" satırında soldaki 385.00 birim fiyat sütunudur, tutar TUTAR'ın altındaki 187,88'dir.
 - Logo okunamazsa işyeri adı fişteki web adresinden ("citlekci.com.tr" → "Citlekci"). Kayıt/kod satırları ("TR-19-K-009628") ürün adı olmaz.
+- Eşit aralıklı etiket yazısında ince harfin (I) çevresi boşluk sanılır ("CEK IRDEGI"): telefon kelimelerin konumunu da gönderir, satırdaki diğer boşlukların yarısından dar bir boşluk birleştirilir.
+- Ağırlık başlık-değer eşleşmesiyle bulunamazsa: etikette NET/AĞIRLIK/KG geçiyorsa tek üç ondalıklı sayı ("0,488") ağırlıktır.
+- Fişten okumadan sonra **"Okunan yazıyı paylaş"**: telefonun fotoğraftan okuduğu ham yazı paylaşılabilir (yanlış okumayı bildirmek için).
 - Türkçe harf basamayan etiketlerde ("CEKIRDEGI", "KIYMA") ünlü uyumuna göre i/ı seçilir: "Cekirdegi", "Kıyma".
 - Tarih: "TARİH" satırı öncelikli; gelecekteki, 2 yıldan eski ve geçersiz tarih alınmaz. İşyeri: üstteki ilk anlamlı satır (adres, vergi no, telefon atlanır; "A.Ş., LTD, TİC." kesilir); POS slibinde banka adı atlanıp "ÜYE İŞYERİ" alınır.
 - Kategori: önce aynı nota daha önce verdiğin kategori, yoksa kelimeler (MOTORİN → Akaryakıt, ECZANE → Sağlık, MİGROS/BİM/A101 → Market…).

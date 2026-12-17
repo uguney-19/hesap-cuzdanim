@@ -63,9 +63,27 @@ class AkceOcrModule : Module() {
               val height = if (corners != null) {
                 kotlin.math.hypot((corners[3].x - corners[0].x).toDouble(), (corners[3].y - corners[0].y).toDouble())
               } else (box?.height() ?: 0).toDouble()
+              // Kelimelerin satır boyunca başı ve sonu: eşit aralıklı etiket yazısında "CEK IRDEGI" gibi
+              // yanlış bölünmeleri JS tarafı aradaki boşluğun darlığından anlayıp birleştirir.
+              val words = ArrayList<Map<String, Any>>()
+              if (corners != null) {
+                val ox = corners[0].x.toDouble()
+                val oy = corners[0].y.toDouble()
+                val len = maxOf(1.0, width)
+                val dx = (corners[1].x - corners[0].x) / len
+                val dy = (corners[1].y - corners[0].y) / len
+                for (el in line.elements) {
+                  val ec = el.cornerPoints ?: continue
+                  if (ec.size < 2) continue
+                  val start = (ec[0].x - ox) * dx + (ec[0].y - oy) * dy
+                  val end = (ec[1].x - ox) * dx + (ec[1].y - oy) * dy
+                  words.add(mapOf("text" to el.text, "s" to start, "e" to end))
+                }
+              }
               lines.add(
                 mapOf(
                   "text" to line.text,
+                  "words" to words,
                   "left" to (box?.left ?: 0),
                   "top" to (box?.top ?: 0),
                   "right" to (box?.right ?: 0),

@@ -3,7 +3,7 @@ import { useState } from 'react';
 
 import { localDate } from '@/lib/ledger';
 import { parseInvoiceQr, sellerMemory, type QrParse } from '@/lib/qr-invoice';
-import { noteMerchant, parseReceipt } from '@/lib/receipt';
+import { groupRows, noteMerchant, parseReceipt } from '@/lib/receipt';
 import { readImage } from '@/ocr/ocr';
 import { useAppState } from '@/state/app-state';
 
@@ -23,7 +23,8 @@ export type ScanGuess = {
   docLabel: string | null;
   refund: boolean;
 };
-export type ScanResult = { ok: true; guess: ScanGuess } | { ok: false; message: string } | null;
+/** raw: fotoğraftan okunan yazı (satır satır); kullanıcı yanlış okumayı bildirmek için paylaşabilir. */
+export type ScanResult = { ok: true; guess: ScanGuess; raw?: string } | { ok: false; message: string; raw?: string } | null;
 
 export function qrProblemText(r: Extract<QrParse, { ok: false }>): string {
   switch (r.problem) {
@@ -106,20 +107,22 @@ export function useReceiptScan() {
     setBusy(true);
     try {
       const { lines, codes } = await readImage(uri);
+      const raw = groupRows(lines).join('\n');
       const history = expenses.map((t) => ({ note: t.note, category: t.category }));
       const guess = parseReceipt(lines, localDate(), history);
       // Fatura karekodu varsa tutar ve tarih ondan (kesin); işyeri adı yazıdan.
       let qrProblem: Extract<QrParse, { ok: false }> | null = null;
       for (const code of codes) {
         const r = qrToGuess(code, { note: guess.note, category: guess.category });
-        if ('guess' in r) return { ok: true, guess: r.guess };
+        if ('guess' in r) return { ok: true, guess: r.guess, raw };
         // Fiş üstünde başka karekod (bağlantı, ödeme) olabilir: yalnızca faturaya ait sorunları söyle.
         if (r.problem.problem === 'doviz' || r.problem.problem === 'tutar-yok') qrProblem ??= r.problem;
       }
-      if (qrProblem) return { ok: false, message: qrProblemText(qrProblem) };
+      if (qrProblem) return { ok: false, message: qrProblemText(qrProblem), raw };
       if (guess.amountKurus === null) {
         return {
           ok: false,
+          raw,
           message:
             lines.length === 0
               ? 'Fotoğrafta yazı bulunamadı. Fişi düz, aydınlık ve yakından çekmeyi dene.'
@@ -128,6 +131,7 @@ export function useReceiptScan() {
       }
       return {
         ok: true,
+        raw,
         guess: {
           from: 'fis',
           amountKurus: guess.amountKurus,

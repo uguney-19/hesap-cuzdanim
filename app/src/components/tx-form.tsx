@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { IconPaths, LineIcon } from '@/components/line-icon';
@@ -93,6 +93,8 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
   const { scanPhoto, fromQr, busy: scanning } = useReceiptScan();
   const [scanError, setScanError] = useState<string | null>(null);
   const [scanNote, setScanNote] = useState<string | null>(null);
+  // Fotoğraftan okunan ham yazı: yanlış okuma olursa kullanıcı paylaşıp bildirebilsin.
+  const [scanRaw, setScanRaw] = useState<string | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
   // Karekoddan gelen satıcı ve belge kimliği kayda yazılır (aynı fatura iki kez eklenmesin, işyeri hatırlansın).
   const [scanMeta, setScanMeta] = useState<{ sellerId: string | null; docId: string | null } | null>(null);
@@ -172,13 +174,21 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
   const readPhoto = async (source: ScanSource) => {
     setScanError(null);
     setDupe(null);
-    setScanError(handleResult(await scanPhoto(source)));
+    const r = await scanPhoto(source);
+    if (r) setScanRaw(r.raw || null);
+    setScanError(handleResult(r));
+  };
+  const shareRaw = () => {
+    if (!scanRaw) return;
+    allowLeave();
+    void Share.share({ message: `Akçe fiş okuma\n\n${scanRaw}` });
   };
   const onQrRead = (raw: string): string | null => {
     const r = fromQr(raw);
     if (!r?.ok) return r?.message ?? null;
     setQrOpen(false);
     setScanError(null);
+    setScanRaw(null);
     return handleResult(r);
   };
 
@@ -273,6 +283,11 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
           </Pressable>
           {scanNote && (
             <AppText style={styles.perInstall} accessibilityLiveRegion="polite">{scanNote}</AppText>
+          )}
+          {!!scanNote && !!scanRaw && (
+            <Pressable accessibilityRole="button" onPress={shareRaw} style={styles.rawLink}>
+              <AppText style={styles.rawLinkText}>Okunan yazıyı paylaş</AppText>
+            </Pressable>
           )}
           {canRepeat && repeat && (
             <AppText style={styles.perInstall}>Her ayın {Number(date.slice(8, 10))}. günü otomatik eklenecek</AppText>
@@ -447,6 +462,11 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
             {scanError && !dupe && (
               <AppText style={styles.scanError} accessibilityLiveRegion="polite">{scanError}</AppText>
             )}
+            {!!scanError && !dupe && !!scanRaw && (
+              <Pressable accessibilityRole="button" onPress={shareRaw} style={styles.rawLink}>
+                <AppText style={styles.rawLinkText}>Okunan yazıyı paylaş</AppText>
+              </Pressable>
+            )}
             <AppText variant="secondary" style={{ fontSize: 13 }}>
               e-Arşiv, e-Fatura ve e-Adisyon karekodunda tutar ve tarih kesindir. Fiş fotoğrafında tutar, tarih ve işyeri tahmin edilir; kaydetmeden önce kontrol et. Hiçbir şey telefondan çıkmaz.
             </AppText>
@@ -528,6 +548,8 @@ const styles = StyleSheet.create({
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   iconBtnOn: { borderRadius: 22, backgroundColor: Colors.accent },
   scanRow: { flexDirection: 'row', gap: 10 },
+  rawLink: { alignSelf: 'center', paddingVertical: 6, paddingHorizontal: 10, marginTop: -6 },
+  rawLinkText: { fontSize: 13, color: Colors.accent, textDecorationLine: 'underline' },
   dupeBox: { gap: 8, padding: 14, borderRadius: Radius.card, backgroundColor: Colors.surface1 },
   scanBusy: { textAlign: 'center', paddingVertical: 14, color: Colors.textSecondary },
   scanError: { fontSize: 14, color: Colors.expense },

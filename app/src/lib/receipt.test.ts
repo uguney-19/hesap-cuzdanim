@@ -441,3 +441,40 @@ test('gerçek etiket (Çitlekçi): yan çekilmiş fotoğraf, TUTAR altındaki tu
   assert.equal(f.amountKurus, 187_88);
   assert.equal(f.note, 'Citlekci - Kabak Cekirdegi Sutl - 0,488 kg');
 });
+
+test('yanlış bölünen kelime birleşir: "CEK IRDEGI" → "CEKIRDEGI" (eşit aralıklı etiket yazısı)', () => {
+  // Harf hücresi 20 px; gerçek boşluk ≈ 24 px, ince I'nın yanındaki sahte boşluk ≈ 8 px.
+  const words = [
+    { text: 'KABAK', s: 0, e: 96 },
+    { text: 'CEK', s: 120, e: 176 },
+    { text: 'IRDEGI', s: 184, e: 296 },
+    { text: 'SUTL', s: 320, e: 396 },
+  ];
+  assert.equal(R.lineText({ text: 'KABAK CEK IRDEGI SUTL', left: 0, top: 0, right: 400, bottom: 30, words }), 'KABAK CEKIRDEGI SUTL');
+  // Gerçek kelime ayrımları dokunulmaz (boşluklar eşit)
+  const even = [
+    { text: 'TAVUK', s: 0, e: 96 },
+    { text: 'INCIK', s: 120, e: 216 },
+    { text: 'IZGARA', s: 240, e: 356 },
+  ];
+  assert.equal(R.lineText({ text: 'TAVUK INCIK IZGARA', left: 0, top: 0, right: 400, bottom: 30, words: even }), 'TAVUK INCIK IZGARA');
+  // Kelime konumu yoksa metin olduğu gibi
+  assert.equal(R.lineText({ text: 'CEK IRDEGI', left: 0, top: 0, right: 1, bottom: 1 }), 'CEK IRDEGI');
+});
+
+test('telefondaki okuma: başlık satırı eşleşmese de "NET AĞIRLIK" varsa 0,488 ağırlıktır', () => {
+  // Satırlar beklenmedik gruplanmış: başlık ile değerler aynı satırda, tutar ayrı.
+  const g = R.parseReceipt(
+    ocr(`
+KABAK CEKIRDEGI SUTL
+T. E. T. T. 09-04-27 İŞLETME KAYIT NO
+B FİYAT 385.00 NET AĞIRLIK 0,488 TUTAR
+TR-19-K-009628
+187,88
+citlekci.com.tr`),
+    TODAY,
+  );
+  assert.equal(g.amountKurus, 187_88);
+  assert.equal(g.note, 'Citlekci - Kabak Cekirdegi Sutl - 0,488 kg');
+  assert.equal(R.inlineWeight(['TOPLAM 1.250', 'ŞEKER 1,000']), null); // NET/AĞIRLIK/KG yok
+});

@@ -20,7 +20,30 @@ export type OcrLine = {
   /** Döndürülmemiş satırın yazı yüksekliği ve uzunluğu (köşe noktalarından). */
   height?: number;
   width?: number;
+  /** Kelimeler ve satır boyunca başı/sonu (piksel). */
+  words?: { text: string; s: number; e: number }[];
 };
+
+/**
+ * Satır metni; yanlış bölünmüş kelimeler birleşmiş. Eşit aralıklı etiket yazısında ince harflerin (I, 1, l)
+ * çevresi boşluk sanılır: "CEK IRDEGI". Aradaki boşluk satırdaki diğer boşlukların yarısından darsa ve bir
+ * yanında ince harf varsa kelime ayrımı değildir.
+ */
+export function lineText(l: OcrLine): string {
+  const w = (l.words ?? []).filter((x) => x.text.trim() !== '');
+  if (w.length < 3) return l.text.trim();
+  const gaps = w.slice(1).map((x, i) => x.s - w[i].e);
+  const med = median(gaps);
+  if (!(med > 0)) return l.text.trim();
+  const narrow = /^[IİıiIl1|!]/;
+  let out = w[0].text;
+  for (let i = 1; i < w.length; i++) {
+    const g = gaps[i - 1];
+    const glue = g < 0.5 * med && (narrow.test(w[i].text) || /[IİıiIl1|!]$/.test(w[i - 1].text));
+    out += (glue ? '' : ' ') + w[i].text;
+  }
+  return out;
+}
 
 export type ReceiptGuess = {
   amountKurus: number | null;
@@ -94,7 +117,7 @@ export type Cell = { text: string; x0: number; x1: number };
 export type GridRow = { text: string; cells: Cell[] };
 
 export function groupRowItems(lines: OcrLine[]): GridRow[] {
-  const clean = lines.filter((l) => l.text.trim() !== '');
+  const clean = lines.filter((l) => l.text.trim() !== '').map((l) => ({ ...l, text: lineText(l) }));
   const hasBoxes = clean.some((l) => l.bottom > l.top);
   if (!hasBoxes) return clean.map((l, i) => ({ text: l.text.trim(), cells: [{ text: l.text.trim(), x0: i, x1: i }] }));
   const angles = clean.filter((l) => typeof l.angle === 'number' && Number.isFinite(l.angle)).map((l) => l.angle!);
@@ -150,7 +173,7 @@ const MAX_KURUS = 1_000_000_00;
 /** unit: birim fiyat ("32,15 LT X 45,90", "29,90 TL/KG", "BİRİM FİYAT 45,90"): asla toplam sayılmaz. */
 export type Amount = { kurus: number; star: boolean; unit: boolean };
 
-const UNIT_ROW = /BIRIM|B\.\s*FIYAT|FIYATI|FIYAT\s*:|LT\s*FIYAT/;
+const UNIT_ROW = /BIRIM|B\.?\s*F[I1][YV]AT|FIYAT/;
 
 /** Satırdaki tutarlar. Tarih ve saat önce silinir ("15.12.2026" tutar sanılmasın). */
 export function amountsIn(row: string): Amount[] {
@@ -240,8 +263,10 @@ function findTotalScored(rows: string[]): { kurus: number; confidence: 'yuksek' 
     let a = amountsIn(rows[i].slice(labelEnd(f))).filter((x) => !x.unit);
     let s = score;
     // Alt satır başka bir kalem olmamalı: yalnızca tutar (ve TL/yıldız) içersin.
-    if (a.length === 0 && i + 1 < rows.length && !labelScore(folded[i + 1]) && (folded[i + 1].match(/[A-Z]/g) ?? []).length <= 3) {
-      a = amounts[i + 1];
+    // Arada tutarsız bir kod satırı ("TR-19-K-009628") olabilir: iki satıra kadar in.
+    for (let k = i + 1; a.length === 0 && k <= i + 2 && k < rows.length; k++) {
+      if (labelScore(folded[k]) || (folded[k].match(/[A-Z]/g) ?? []).length > 3) break;
+      a = amounts[k];
       s -= 5;
     }
     if (a.length === 0) return;
@@ -599,6 +624,8 @@ function posIn(c: Cell, index: number, length: number): number {
 }
 
 function headerFields(row: GridRow): FieldPos[] | null {
+  // Değer içeren satır başlık değildir ("NET AĞIRLIK 0,488" satır içi okunur).
+  if (/\d/.test(row.text)) return null;
   const found: FieldPos[] = [];
   let other = 0;
   for (const c of row.cells) {
@@ -670,6 +697,19 @@ export function labelColumns(grid: GridRow[]): LabelColumns {
 
 /** Satır içinde ağırlık: "NET: 1,253 KG", "NET AĞIRLIK 0,418". */
 export function inlineWeight(rows: string[]): string | null {
+  const w = inlineWeightLabeled(rows);
+  if (w) return w;
+  // Etikette "NET / AĞIRLIK" yazıyor ama başlık-değer eşleşmesi kurulamadıysa: üç ondalıklı tek sayı ağırlıktır
+  // (tutarlar iki ondalıklı). "0,488" → "0,488 kg".
+  if (!rows.some((r) => /(^|[^A-Z])NET\b|AGIRLIK|\bKG\b/.test(foldUpper(r)))) return null;
+  const found = new Set<string>();
+  for (const r of rows) for (const m of r.matchAll(/(^|[^\d.,])(\d{1,2}[.,]\d{3})(?![\d.,])/g)) found.add(m[2]);
+  return found.size === 1
+    ? qtyText([...found][0], /\bGR\b/.test(foldUpper(rows.join(' '))) && !/\bKG\b/.test(foldUpper(rows.join(' '))) ? 'GR' : 'KG')
+    : null;
+}
+
+function inlineWeightLabeled(rows: string[]): string | null {
   for (const r of rows) {
     const m = /(^|[^A-Z])NET\s*(AGIRLIK|MIKTAR)?\s*(KG|KGR|GR)?\s*[:=]?\s*(\d+[.,]\d{1,3})\s*(KG|KGR|GR|G)?\b/.exec(foldUpper(r));
     if (m) return qtyText(m[4], m[5] ?? m[3] ?? 'KG');
