@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { MonthCalendar } from '@/components/month-calendar';
 import { AppText, Button, Toggle } from '@/components/ui';
+import { useReceiptScan, type ScanSource } from '@/hooks/use-receipt-scan';
 import { useCategories } from '@/hooks/use-categories';
 import { Colors, Fonts, Radius } from '@/constants/theme';
 import { overdueInstallments } from '@/lib/card';
@@ -25,6 +26,7 @@ import {
   type TxKind,
 } from '@/lib/ledger';
 import { useMoney } from '@/hooks/use-money';
+import { ocrAvailable } from '@/ocr/ocr';
 import { useAppState, type Account, type Transaction } from '@/state/app-state';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', 'sil'];
@@ -38,7 +40,7 @@ const KINDS: { id: TxKind; label: string }[] = [
 /** Web'de tarayıcının odak halkası yerine kendi kenarlığımız. */
 const noWebOutline = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null;
 
-type Panel = 'tuslar' | 'tarih' | 'not' | 'taksit';
+type Panel = 'tuslar' | 'tarih' | 'not' | 'taksit' | 'fis';
 
 /**
  * Hızlı giriş ve düzenleme (docs/03): önce tutar, sonra kategori, sonra kaydet.
@@ -84,6 +86,9 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
   const [panel, setPanel] = useState<Panel>('tuslar');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [saving, setSaving] = useState(false);
+  const { scan, busy: scanning } = useReceiptScan();
+  const [scanError, setScanError] = useState<string | null>(null);
+  const [scanNote, setScanNote] = useState<string | null>(null);
   const { width } = useWindowDimensions();
   const catWidth = Math.floor((Math.min(width, 520) - 40 - 16) / 3);
 
@@ -112,6 +117,31 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
     !saving &&
     kurus > 0 &&
     (transfer ? !!fromId && !!toId && fromId !== toId : category !== null && accountId !== null);
+
+  // Fişten okuma: yalnızca yeni giderde. Okunan alanlar doldurulur, kullanıcı kontrol edip kaydeder.
+  const canScan = ocrAvailable && !editing && kind === 'gider';
+  const readReceipt = async (source: ScanSource) => {
+    setScanError(null);
+    const r = await scan(source);
+    if (!r) return;
+    if (!r.ok) {
+      setScanError(r.message);
+      return;
+    }
+    const g = r.guess;
+    setAmount(kurusToAmountText(g.amountKurus!));
+    if (g.date) setDate(g.date);
+    if (g.merchant) setNote(g.merchant);
+    if (g.category && defaults.includes(g.category)) {
+      setCategory(g.category);
+      if (!quick.includes(g.category)) setShowAll(true);
+    }
+    const found = [g.date && 'tarih', g.merchant && 'işyeri', g.category && defaults.includes(g.category) && 'kategori'].filter(Boolean);
+    setScanNote(
+      `${g.confidence === 'dusuk' ? 'Tutardan emin değilim' : `Fişten okundu: tutar${found.length ? `, ${found.join(', ')}` : ''}`}. Kaydetmeden önce kontrol et.`,
+    );
+    setPanel('tuslar');
+  };
 
   const switchKind = (k: TxKind) => {
     if (k === kind) return;
@@ -178,6 +208,15 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
             <Pressable accessibilityRole="button" accessibilityLabel="İşlemi sil" onPress={() => setConfirmDelete(true)} style={styles.iconBtn}>
               <LineIcon d={IconPaths.cop} size={21} color={Colors.expense} />
             </Pressable>
+          ) : canScan ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Fişten oku"
+              aria-expanded={panel === 'fis'}
+              onPress={() => { setScanError(null); setPanel(panel === 'fis' ? 'tuslar' : 'fis'); }}
+              style={[styles.iconBtn, panel === 'fis' && styles.iconBtnOn]}>
+              <LineIcon d={IconPaths.fis} size={21} color={panel === 'fis' ? Colors.onAccent : Colors.accent} />
+            </Pressable>
           ) : (
             <View style={styles.iconBtn} />
           )}
@@ -191,6 +230,9 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
             </AppText>
             <AppText style={styles.currency}>₺</AppText>
           </Pressable>
+          {scanNote && kind === 'gider' && (
+            <AppText style={styles.perInstall} accessibilityLiveRegion="polite">{scanNote}</AppText>
+          )}
           {canRepeat && repeat && (
             <AppText style={styles.perInstall}>Her ayın {Number(date.slice(8, 10))}. günü otomatik eklenecek</AppText>
           )}
@@ -333,6 +375,25 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
             </AppText>
           </View>
         )}
+        {panel === 'fis' && canScan && (
+          <View style={styles.panel}>
+            <AppText variant="label">FİŞTEN OKU</AppText>
+            {scanning ? (
+              <AppText style={styles.scanBusy} accessibilityLiveRegion="polite">Fiş okunuyor…</AppText>
+            ) : (
+              <View style={styles.scanRow}>
+                <Button kind="outline" title="Fotoğraf çek" onPress={() => readReceipt('kamera')} style={{ flex: 1 }} />
+                <Button kind="outline" title="Galeriden seç" onPress={() => readReceipt('galeri')} style={{ flex: 1 }} />
+              </View>
+            )}
+            {scanError && (
+              <AppText style={styles.scanError} accessibilityLiveRegion="polite">{scanError}</AppText>
+            )}
+            <AppText variant="secondary" style={{ fontSize: 13 }}>
+              Fotoğraf telefonda okunur, hiçbir yere gönderilmez. Tutar, tarih ve işyeri doldurulur; kaydetmeden önce kontrol et.
+            </AppText>
+          </View>
+        )}
         {panel === 'not' && (
           <View style={styles.panel}>
             <TextInput
@@ -406,6 +467,10 @@ const styles = StyleSheet.create({
   center: { justifyContent: 'center', padding: 24, gap: 8 },
   header: { height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8 },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  iconBtnOn: { borderRadius: 22, backgroundColor: Colors.accent },
+  scanRow: { flexDirection: 'row', gap: 10 },
+  scanBusy: { textAlign: 'center', paddingVertical: 14, color: Colors.textSecondary },
+  scanError: { fontSize: 14, color: Colors.expense },
   segment: { flexDirection: 'row', padding: 4, borderRadius: Radius.button, backgroundColor: Colors.surface1, gap: 2 },
   segItem: { height: 36, paddingHorizontal: 16, borderRadius: Radius.chip, alignItems: 'center', justifyContent: 'center' },
   segOn: { backgroundColor: Colors.surface2 },

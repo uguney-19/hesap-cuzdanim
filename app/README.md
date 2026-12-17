@@ -26,7 +26,7 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 | İşlemler | `src/app/(tabs)/islemler.tsx` | Ay ay gezinme, gelir/gider/net, gün gün gruplu liste (Bugün, Dün, 11 Aralık Cuma). **Arama** (not, kategori, hesap adı, tutar; Türkçe harfsiz yazım da bulur: "sut" → "süt") ve **filtre** (tür, hesap, kategori, dönem: bu ay / son 3 ay / bu yıl / tümü; `src/lib/search.ts`). Sağ üstteki düğme listedekileri **Excel'e aktarır** |
 | Planla | `src/app/(tabs)/planla.tsx` | **Ödemeler:** ay takvimi, son ödeme (kırmızı) ve hesap kesim (mavi) noktaları, güne dokununca o günün listesi. **Taksitler:** 12 aylık taksit yükü grafiği, "Ocak'ta kartlarına toplam … taksit gelecek", devam eden taksitler. **Bütçe** (`src/components/budget-plan.tsx`): ay toplamı, günlük pay, tek cümlelik uyarı, kategori çubukları |
 | Hesaplar | `src/app/(tabs)/hesaplar.tsx` | Türe göre gruplu bakiyeler; kartta borç, kullanılabilir limit |
-| Hızlı işlem ekle | `src/app/islem-ekle.tsx` | **Tutar → kategori → Kaydet, 3 dokunuş.** Gider/gelir, son kullanılan 6 kategori + "Tüm kategoriler", hesap önerisi |
+| Hızlı işlem ekle | `src/app/islem-ekle.tsx` | **Tutar → kategori → Kaydet, 3 dokunuş.** Gider/gelir, son kullanılan 6 kategori + "Tüm kategoriler", hesap önerisi. Yeni giderde sağ üstteki fiş simgesi **fişten okur** |
 | İşlem düzenle / sil | `src/app/islem/[id].tsx` | Listedeki işleme dokununca açılır; aynı form (`src/components/tx-form.tsx`), sağ üstte sil (onaylı) |
 | Hesap ekle | `src/app/hesap-ekle.tsx` | İlk hesap formunun aynısı (`src/components/account-form.tsx`) |
 | Hesap detayı | `src/app/hesap/[id].tsx` | Bakiye (kartta borç, limit çubuğu), hareketler, "Borç öde", "Harcama/İşlem ekle", hesabı sil (onaylı) |
@@ -93,6 +93,16 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 - Türkçe Excel'in çift tıkla açtığı CSV: UTF-8 BOM, `;` ayraç, CRLF. Tutar işaretli sayı (`-1250,50`), tarih `14.12.2026`. Sütunlar: Tarih, Tür, Kategori, Hesap, Karşı hesap, Tutar (TL), Taksit, Ödenmiş taksit, Not.
 - `=`, `+`, `-`, `@` ile başlayan metinlerin başına `'` eklenir (Excel formül olarak çalıştırmasın).
 - Dosya şifresizdir; paylaşım sayfasıyla gider.
+
+### Fişten okuma (`src/lib/receipt.ts`, `src/ocr/`, `modules/akce-ocr/`)
+
+- Yeni gider formunda sağ üstteki fiş simgesi → "Fotoğraf çek" ya da "Galeriden seç". Tutar, tarih, not (işyeri adı) ve kategori doldurulur; altında "Fişten okundu: … Kaydetmeden önce kontrol et." yazar. Kaydetmek yine kullanıcıda.
+- **Fotoğraf telefondan çıkmaz, internet gerekmez.** Yazı tanıma Google ML Kit ile cihazda yapılır; model uygulamanın içindedir (Play hizmetleri indirmesi yok). Yerel Expo modülü: `modules/akce-ocr` (Android). Büyük fotoğraf okumadan önce küçültülür, EXIF yönü düzeltilir.
+- Ayrıştırma saf JS ve testli (`receipt.test.ts`): satırlar konumlarına göre birleştirilir (etiket solda, tutar sağda), "GENEL TOPLAM / ÖDENECEK / TOPLAM / TUTAR" önceliğiyle toplam bulunur; TOPKDV, ara toplam, indirim, para üstü toplam sayılmaz. Ödeme satırı (kredi kartı / nakit) aynı tutarı gösteriyorsa güven yüksek. Etiket yoksa en büyük yıldızlı tutar. OCR'ın O/0 karışması düzeltilir.
+- Tarih: "TARİH" satırı öncelikli; gelecekteki, 2 yıldan eski ve geçersiz tarih alınmaz. İşyeri: üstteki ilk anlamlı satır (adres, vergi no, telefon atlanır; "A.Ş., LTD, TİC." kesilir); POS slibinde banka adı atlanıp "ÜYE İŞYERİ" alınır.
+- Kategori: önce aynı nota daha önce verdiğin kategori, yoksa kelimeler (MOTORİN → Akaryakıt, ECZANE → Sağlık, MİGROS/BİM/A101 → Market…).
+- İzin: yalnızca kamera, yalnızca "Fotoğraf çek"e basınca istenir. Galeri, Android'in fotoğraf seçicisiyle izinsiz açılır. Mikrofon izni engelli. Android 9 ve altında kamera açılmazsa galeriden seçmek önerilir.
+- Web'de ve iOS'ta şimdilik yok (simge görünmez). Geliştirmede web'de denemek için `globalThis.__akceOcrFake` sahte satırları kullanılır.
 
 ### Otomatik kilit
 
@@ -163,5 +173,5 @@ cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
 ## Henüz olmayanlar
 
 - Otomatik yedek hatırlatması.
-- Karekodla işlem ekleme (e-Arşiv/e-Fatura karekodu), fiş fotoğrafından okuma.
+- Karekodla işlem ekleme (e-Arşiv/e-Fatura karekodu). iOS'ta fişten okuma (Vision).
 - Hazır kategorileri gizleme.

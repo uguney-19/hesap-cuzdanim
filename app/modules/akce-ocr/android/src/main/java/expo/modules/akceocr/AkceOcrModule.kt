@@ -1,0 +1,98 @@
+package expo.modules.akceocr
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.net.Uri
+import androidx.exifinterface.media.ExifInterface
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import expo.modules.kotlin.Promise
+import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+
+/** Uzun kenarı bundan büyük fotoğraflar küçültülür: fiş yazısı için yeterli, belleği korur. */
+private const val MAX_SIDE = 2400
+
+class AkceOcrModule : Module() {
+  private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+
+  override fun definition() = ModuleDefinition {
+    Name("AkceOcr")
+
+    AsyncFunction("recognize") { uri: String, promise: Promise ->
+      val bitmap = try {
+        loadBitmap(Uri.parse(uri))
+      } catch (e: Throwable) {
+        promise.reject("E_OCR_IMAGE", "Fotoğraf açılamadı", e)
+        return@AsyncFunction
+      }
+      recognizer
+        .process(InputImage.fromBitmap(bitmap, 0))
+        .addOnSuccessListener { text ->
+          val lines = ArrayList<Map<String, Any>>()
+          for (block in text.textBlocks) {
+            for (line in block.lines) {
+              val box = line.boundingBox
+              lines.add(
+                mapOf(
+                  "text" to line.text,
+                  "left" to (box?.left ?: 0),
+                  "top" to (box?.top ?: 0),
+                  "right" to (box?.right ?: 0),
+                  "bottom" to (box?.bottom ?: 0),
+                )
+              )
+            }
+          }
+          promise.resolve(mapOf("width" to bitmap.width, "height" to bitmap.height, "lines" to lines))
+          bitmap.recycle()
+        }
+        .addOnFailureListener { e ->
+          bitmap.recycle()
+          promise.reject("E_OCR", "Yazı okunamadı", e)
+        }
+    }
+
+    OnDestroy {
+      recognizer.close()
+    }
+  }
+
+  /** Küçültülmüş ve EXIF yönüne göre döndürülmüş fotoğraf. */
+  private fun loadBitmap(uri: Uri): Bitmap {
+    val resolver = (appContext.reactContext ?: throw Exceptions.ReactContextLost()).contentResolver
+    fun open() = if (uri.scheme == null || uri.scheme == "file") java.io.FileInputStream(uri.path!!) else resolver.openInputStream(uri)!!
+
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    open().use { BitmapFactory.decodeStream(it, null, bounds) }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IllegalArgumentException("not an image")
+
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_SIDE) sample *= 2
+    val decoded = open().use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
+      ?: throw IllegalArgumentException("decode failed")
+
+    val orientation = try {
+      open().use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) }
+    } catch (_: Throwable) {
+      ExifInterface.ORIENTATION_NORMAL
+    }
+    val matrix = Matrix()
+    when (orientation) {
+      ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+      ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+      ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+      ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.preScale(-1f, 1f)
+      ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.preScale(1f, -1f)
+      ExifInterface.ORIENTATION_TRANSPOSE -> { matrix.postRotate(90f); matrix.preScale(-1f, 1f) }
+      ExifInterface.ORIENTATION_TRANSVERSE -> { matrix.postRotate(270f); matrix.preScale(-1f, 1f) }
+      else -> return decoded
+    }
+    val rotated = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+    if (rotated !== decoded) decoded.recycle()
+    return rotated
+  }
+}

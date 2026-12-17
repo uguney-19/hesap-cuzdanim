@@ -63,7 +63,15 @@
           "defaultChannel": "hatirlatmalar"
         }
       ],
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Akçe, fişin fotoğrafını çekip tutarı okuyabilmek için kameranı kullanır. Fotoğraf telefonda kalır.",
+          "photosPermission": "Akçe, seçtiğin fiş fotoğrafındaki tutarı okur. Fotoğraf telefonda kalır.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

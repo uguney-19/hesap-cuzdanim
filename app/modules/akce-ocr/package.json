@@ -1,0 +1,6 @@
+{
+  "name": "akce-ocr",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Fiş fotoğrafındaki yazıyı telefonda okur (Android: ML Kit, model uygulamanın içinde)."
+}
