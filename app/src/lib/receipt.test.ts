@@ -192,9 +192,9 @@ TOPLAM|*37,38`),
     TODAY,
   );
   assert.equal(g.amountKurus, 37_38);
-  assert.equal(g.note, 'Yeşil Manav - Domates - 1,25 kg');
+  assert.equal(g.note, 'Yeşil Manav - Domates - 29,90 x 1,25 kg = 37,38');
   // Aynı satırda ağırlık, birim fiyat ve tutar
-  assert.deepEqual(R.findItems(['ELMA 0,850 KG X 39,90 *33,92']), [{ name: 'Elma', qty: '0,85 kg' }]);
+  assert.deepEqual(R.findItems(['ELMA 0,850 KG X 39,90 *33,92']), [{ name: 'Elma', qty: '0,85 kg', unitKurus: 39_90, lineKurus: 33_92 }]);
 });
 
 test('akaryakıt: ürün ve litre açıklamada; litre fiyatı tutar değil', () => {
@@ -208,7 +208,7 @@ TOPLAM|*1.475,69`),
     TODAY,
   );
   assert.equal(g.amountKurus, 1_475_69);
-  assert.equal(g.note, 'Opet Petrolcülük - Motorin - 32,15 lt');
+  assert.equal(g.note, 'Opet Petrolcülük - Motorin - 45,90 x 32,15 lt = 1.475,69');
   // Etiket okunamasa da birim fiyat seçilmez; "LT FİYATI" satırı birim fiyattır.
   assert.equal(R.findTotal(['LT FİYATI 45,90', '32,15 LT X 45,90', '1.475,69'])?.kurus, 1_475_69);
   assert.equal(R.findTotal(['MOTORİN 45,90 TL/LT', 'TUTAR 820,00'])?.kurus, 820_00);
@@ -277,7 +277,7 @@ test('tartı etiketi: başlıklar üstte, değerler altta; tutar TUTAR sütunund
     TODAY,
   );
   assert.equal(g.amountKurus, 187_88);
-  assert.equal(g.note, 'Dana Kıyma - 0,418 kg');
+  assert.equal(g.note, 'Dana Kıyma - 449,90 x 0,418 kg = 187,88');
   assert.equal(g.merchant, null);
   assert.equal(g.date, '2026-12-17'); // T.E.T.T. (20 Aralık) ileri tarih, alınmaz
 });
@@ -294,7 +294,7 @@ test('tartı etiketi: başlıklar tek satır okunmuş ("T. E. T. T. BFIVAT"), ü
   ];
   const g = R.parseReceipt(lines, TODAY);
   assert.equal(g.amountKurus, 144_95);
-  assert.equal(g.note, 'Migros - Beyaz Peynir - 0,5 kg');
+  assert.equal(g.note, 'Migros - Beyaz Peynir - 289,90 x 0,5 kg = 144,95');
   assert.equal(g.category, 'market');
 });
 
@@ -309,7 +309,7 @@ T.E.T.T: 19.12.2026`),
     TODAY,
   );
   assert.equal(g.amountKurus, 187_82);
-  assert.equal(g.note, 'Tavuk Göğüs - 1,253 kg');
+  assert.equal(g.note, 'Tavuk Göğüs - 149,90 x 1,253 kg = 187,82');
 });
 
 test('fatura tablosu: başlık sütunları değil ÖDENECEK TUTAR esas', () => {
@@ -384,14 +384,14 @@ test('gerçek tartı etiketi (yan çekilmiş): Çitlekçi - Kabak Çekirdeği - 
   ];
   const g = R.parseReceipt(rotated90(upright), TODAY);
   assert.equal(g.amountKurus, 187_88);
-  assert.equal(g.note, 'Çitlekçi - Kabak Cekirdegi Sutl - 0,488 kg');
+  assert.equal(g.note, 'Çitlekçi - Kabak Cekirdegi Sutl - 385,00 x 0,488 kg = 187,88');
   assert.equal(g.date, null); // T.E.T.T. ileri tarih; form bugünü kullanır
   assert.equal(g.category, 'market');
   // Logo okunamazsa işyeri adı internet adresinden
   const noLogo = R.parseReceipt(rotated90(upright.slice(1)), TODAY);
-  assert.equal(noLogo.note, 'Citlekci - Kabak Cekirdegi Sutl - 0,488 kg');
+  assert.equal(noLogo.note, 'Citlekci - Kabak Cekirdegi Sutl - 385,00 x 0,488 kg = 187,88');
   // Dik çekilmiş hali de aynı sonucu verir
-  assert.equal(R.parseReceipt(grid(upright), TODAY).note, 'Çitlekçi - Kabak Cekirdegi Sutl - 0,488 kg');
+  assert.equal(R.parseReceipt(grid(upright), TODAY).note, 'Çitlekçi - Kabak Cekirdegi Sutl - 385,00 x 0,488 kg = 187,88');
 });
 
 test('gerçek etiket (Çitlekçi): yan çekilmiş fotoğraf, TUTAR altındaki tutar, ağırlık, web adresinden işyeri', () => {
@@ -421,12 +421,12 @@ test('gerçek etiket (Çitlekçi): yan çekilmiş fotoğraf, TUTAR altındaki tu
   ];
   const g = R.parseReceipt(lines, TODAY);
   assert.equal(g.amountKurus, 187_88);
-  assert.equal(g.note, 'Citlekci - Kabak Cekirdegi Sutl - 0,488 kg');
+  assert.equal(g.note, 'Citlekci - Kabak Cekirdegi Sutl - 385,00 x 0,488 kg = 187,88');
   assert.equal(g.date, null); // T.E.T.T. 2027: ileri tarih
   assert.equal(g.category, 'market');
   // Logo da okunduysa aynı sonuç
   const withLogo = R.parseReceipt([L('Citlekci', 1150, 1230, 500, 760), ...lines], TODAY);
-  assert.equal(withLogo.note, 'Citlekci - Kabak Cekirdegi Sutl - 0,488 kg');
+  assert.equal(withLogo.note, 'Citlekci - Kabak Cekirdegi Sutl - 385,00 x 0,488 kg = 187,88');
   assert.equal(withLogo.amountKurus, 187_88);
   // Ters yönde (yazı aşağıdan yukarı, -90°) çekilse de
   const flipped = lines.map((l) => ({
@@ -439,7 +439,7 @@ test('gerçek etiket (Çitlekçi): yan çekilmiş fotoğraf, TUTAR altındaki tu
   }));
   const f = R.parseReceipt(flipped, TODAY);
   assert.equal(f.amountKurus, 187_88);
-  assert.equal(f.note, 'Citlekci - Kabak Cekirdegi Sutl - 0,488 kg');
+  assert.equal(f.note, 'Citlekci - Kabak Cekirdegi Sutl - 385,00 x 0,488 kg = 187,88');
 });
 
 test('yanlış bölünen kelime birleşir: "CEK IRDEGI" → "CEKIRDEGI" (eşit aralıklı etiket yazısı)', () => {
@@ -475,6 +475,26 @@ citlekci.com.tr`),
     TODAY,
   );
   assert.equal(g.amountKurus, 187_88);
-  assert.equal(g.note, 'Citlekci - Kabak Cekirdegi Sutl - 0,488 kg');
+  assert.equal(g.note, 'Citlekci - Kabak Cekirdegi Sutl - 385,00 x 0,488 kg = 187,88');
   assert.equal(R.inlineWeight(['TOPLAM 1.250', 'ŞEKER 1,000']), null); // NET/AĞIRLIK/KG yok
+});
+
+test('birim fiyat açıklamada: tutmuyorsa (yanlış okuma) yazılmaz, gramda kilo fiyatı, sığmazsa kısalır', () => {
+  // 38,50 x 0,488 = 18,79 ≠ 187,88: birim fiyat yanlış okunmuş, yalnızca ağırlık.
+  assert.equal(R.composeNote('Citlekci', [{ name: 'Kabak', qty: '0,488 kg', unitKurus: 38_50 }], 187_88), 'Citlekci - Kabak - 0,488 kg');
+  // Tutar bilinmiyorsa eşitliksiz.
+  assert.equal(R.composeNote(null, [{ name: 'Kabak', qty: '0,488 kg', unitKurus: 385_00 }]), 'Kabak - 385,00 x 0,488 kg');
+  // 250 gr, kilo fiyatı 400,00 → 100,00.
+  assert.equal(
+    R.composeNote('Bakkal', [{ name: 'Lokum', qty: '250 gr', unitKurus: 400_00 }], 100_00),
+    'Bakkal - Lokum - 400,00 x 250 gr = 100,00',
+  );
+  const long = R.composeNote(
+    'Çok Uzun Adlı Bir Mahalle Kuruyemişçisi',
+    [{ name: 'Kavrulmuş Fındık İçi', qty: '1,25 kg', unitKurus: 1_200_00 }],
+    1_500_00,
+  );
+  assert.equal(long, 'Çok Uzun Adlı Bir Mahalle Kuruyemişçisi - Kavrulmuş Fındık İçi - 1,25 kg');
+  assert.equal(R.kurusText(1_475_69), '1.475,69');
+  assert.equal(R.inlineUnitPrice(['B FİYAT 385.00 NET AĞIRLIK 0,488 TUTAR']), 385_00);
 });

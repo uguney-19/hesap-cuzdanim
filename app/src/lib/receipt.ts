@@ -57,7 +57,8 @@ export type ReceiptGuess = {
   confidence: 'yuksek' | 'orta' | 'dusuk' | null;
 };
 
-export type ReceiptItem = { name: string; qty: string | null };
+/** unitKurus: birim fiyat ("385,00" TL/KG), lineKurus: o kalemin tutarı. Açıklamada "385,00 x 0,488 kg = 187,88" olur. */
+export type ReceiptItem = { name: string; qty: string | null; unitKurus?: number; lineKurus?: number };
 
 /**
  * Kelimeyi baş harfi büyük yazar. Satırda hiç Türkçe harf yoksa yazıcı Türkçe harf basamıyordur:
@@ -396,7 +397,8 @@ export function findMerchant(rows: string[]): string | null {
 const NOT_ITEM =
   /T[O0]P[L1I]AM|KDV|TUTAR|ODENECEK|NAKIT|KART|PARA\s*USTU|INDIRIM|ISKONTO|TARIH|SAAT|FIS|ADISYON|MASA|KASIYER|BAKIYE|PUAN|TESEKKUR|IADE|SATIS|POS\b/;
 // Miktar satırı: "1,250 KG X 29,90", "2 AD X 12,50", "32,15 LT X 45,90".
-const QTY_RE = /(\d+(?:[.,]\d{1,3})?)\s*(KG|KGR|GR|G|LT|L|ML|ADET|AD)\b\.?\s*[Xx×*@]/;
+// Üçüncü grup varsa birim fiyattır ("X 29,90").
+const QTY_RE = /(\d+(?:[.,]\d{1,3})?)\s*(KG|KGR|GR|G|LT|L|ML|ADET|AD)\b\.?\s*[Xx×*@]\s*((?:\d{1,3}(?:\.\d{3})+|\d{1,6})[.,]\d{2}(?!\d))?/;
 const UNIT_NAME: Record<string, string> = { KG: 'kg', KGR: 'kg', GR: 'gr', G: 'gr', LT: 'lt', L: 'lt', ML: 'ml', ADET: 'adet', AD: 'adet' };
 
 function qtyText(n: string, unit: string): string {
@@ -454,6 +456,7 @@ function nameLike(row: string): boolean {
 export function findItems(rows: string[]): ReceiptItem[] {
   const items: ReceiptItem[] = [];
   let pendingQty: string | null = null;
+  let pendingUnit: number | undefined;
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
     const f = foldUpper(row);
@@ -465,32 +468,70 @@ export function findItems(rows: string[]): ReceiptItem[] {
     if (q && (f.match(/[A-Z]/g) ?? []).length - q[2].length <= 2) {
       // Yalnızca miktar satırı. Üstündeki tutarsız ad satırı bu miktarın ürünü olabilir (akaryakıt).
       const qty = qtyText(q[1], q[2]);
+      const unit = q[3] ? (tokenKurus(q[3]) ?? undefined) : undefined;
       const prev = i > 0 ? rows[i - 1] : '';
       const next = i + 1 < rows.length ? rows[i + 1] : '';
       const nextIsItem = nameLike(next) && amountsIn(next).some((a) => !a.unit);
       if (!nextIsItem && prev && nameLike(prev) && amountsIn(prev).length === 0 && items.length === 0) {
-        items.push({ name: cleanItemName(prev), qty });
-      } else pendingQty = qty;
+        items.push(withPrice({ name: cleanItemName(prev), qty }, unit, undefined));
+      } else {
+        pendingQty = qty;
+        pendingUnit = unit;
+      }
       continue;
     }
     if (amounts.length > 0 && nameLike(row) && nameHere.length >= 2) {
       const inlineQty = q ? qtyText(q[1], q[2]) : null;
-      items.push({ name: nameHere, qty: inlineQty ?? pendingQty });
+      const unit = q ? (q[3] ? (tokenKurus(q[3]) ?? undefined) : undefined) : pendingUnit;
+      items.push(withPrice({ name: nameHere, qty: inlineQty ?? pendingQty }, unit, amounts[amounts.length - 1]?.kurus));
       pendingQty = null;
+      pendingUnit = undefined;
     }
   }
   return items;
 }
 
-/** "Migros - Süt 1 lt" · "Shell - Motorin - 32,15 lt" · "Migros - Süt, Ekmek +3 ürün". En çok 80 harf. */
-export function composeNote(merchant: string | null, items: ReceiptItem[]): string | null {
+function withPrice(it: ReceiptItem, unitKurus: number | undefined, lineKurus: number | undefined): ReceiptItem {
+  if (it.qty && unitKurus) it.unitKurus = unitKurus;
+  if (it.qty && unitKurus && lineKurus) it.lineKurus = lineKurus;
+  return it;
+}
+
+/** 187,88 · 1.475,69 */
+export function kurusText(k: number): string {
+  const int = String(Math.floor(k / 100)).replace(/\B(?=(\d{3})+$)/g, '.');
+  return `${int},${String(k % 100).padStart(2, '0')}`;
+}
+
+/**
+ * "385,00 x 0,488 kg = 187,88". Birim fiyat × miktar tutarı tutmuyorsa (yanlış okuma) yalnızca miktar yazılır.
+ * Gram ve mililitrede birim fiyat çoğunlukla kilogram/litre başınadır: ikisi de denenir.
+ */
+function priceText(it: ReceiptItem, totalKurus: number | null): string | null {
+  if (!it.qty) return null;
+  if (!it.unitKurus) return it.qty;
+  const n = Number(it.qty.split(' ')[0].replace(',', '.'));
+  const line = it.lineKurus ?? totalKurus;
+  const calc = `${kurusText(it.unitKurus)} x ${it.qty}`;
+  if (!line) return calc;
+  const fits = [n, n / 1000].some((m) => Math.abs(it.unitKurus! * m - line) <= Math.max(2, line * 0.01));
+  return fits ? `${calc} = ${kurusText(line)}` : it.qty;
+}
+
+/**
+ * "Migros - Süt 1 lt" · "Shell - Motorin - 45,90 x 32,15 lt = 1.475,69" · "Migros - Süt, Ekmek +3 ürün". En çok 80 harf.
+ * Tek kalemde birim fiyat ve tutar da yazılır; sığmazsa yalnızca miktar.
+ */
+export function composeNote(merchant: string | null, items: ReceiptItem[], totalKurus: number | null = null): string | null {
   const one = (it: ReceiptItem) => (it.qty ? `${it.name} ${it.qty}` : it.name);
   const head = merchant ? `${merchant} - ` : '';
   if (items.length === 0) return merchant;
   if (items.length === 1) {
     const it = items[0];
-    const s = `${head}${it.name}${it.qty ? ` - ${it.qty}` : ''}`;
-    if (s.length <= 80) return s;
+    for (const tail of [priceText(it, totalKurus), it.qty]) {
+      const s = `${head}${it.name}${tail ? ` - ${tail}` : ''}`;
+      if (s.length <= 80) return s;
+    }
   }
   for (let k = Math.min(items.length, 3); k >= 1; k--) {
     const more = items.length - k;
@@ -663,11 +704,11 @@ function tokenKurus(t: string): number | null {
   return k > 0 && k <= MAX_KURUS ? k : null;
 }
 
-export type LabelColumns = { headerRows: number[]; totalKurus: number | null; weight: string | null };
+export type LabelColumns = { headerRows: number[]; totalKurus: number | null; weight: string | null; unitKurus: number | null };
 
 /** Başlık satırlarının altındaki değerleri sütun sütun eşler. Birim fiyat ve tarihler yalnızca yer tutar. */
 export function labelColumns(grid: GridRow[]): LabelColumns {
-  const res: LabelColumns = { headerRows: [], totalKurus: null, weight: null };
+  const res: LabelColumns = { headerRows: [], totalKurus: null, weight: null, unitKurus: null };
   grid.forEach((row, i) => {
     const fields = headerFields(row);
     if (!fields) return;
@@ -687,6 +728,7 @@ export function labelColumns(grid: GridRow[]): LabelColumns {
       usedF.add(p.f);
       usedT.add(p.t);
       if (p.f.field === 'tutar' && res.totalKurus === null) res.totalKurus = tokenKurus(p.t.text);
+      if (p.f.field === 'birim' && res.unitKurus === null) res.unitKurus = tokenKurus(p.t.text);
       if (p.f.field === 'agirlik' && res.weight === null && /^\d+([.,]\d{1,3})?$/.test(p.t.text)) {
         res.weight = qtyText(p.t.text, p.f.gram ? 'GR' : 'KG');
       }
@@ -713,6 +755,23 @@ function inlineWeightLabeled(rows: string[]): string | null {
   for (const r of rows) {
     const m = /(^|[^A-Z])NET\s*(AGIRLIK|MIKTAR)?\s*(KG|KGR|GR)?\s*[:=]?\s*(\d+[.,]\d{1,3})\s*(KG|KGR|GR|G)?\b/.exec(foldUpper(r));
     if (m) return qtyText(m[4], m[5] ?? m[3] ?? 'KG');
+  }
+  return null;
+}
+
+/** Satır içinde birim fiyat: "B FİYAT 385.00", "BİRİM FİYAT: 149,90", "149,90 TL/KG". */
+export function inlineUnitPrice(rows: string[]): number | null {
+  for (const r of rows) {
+    const f = foldUpper(r);
+    const perKg = /(\d{1,3}(?:\.\d{3})+[.,]\d{2}|\d{1,6}[.,]\d{2})\s*(TL|₺)?\s*\/\s*(KG|KGR|LT|L)\b/.exec(f);
+    if (perKg) return tokenKurus(perKg[1]);
+    const lab = /(^|[^A-Z])(B(IRIM)?\s?\.?\s?F[I1][YV]AT[I1]?|BIRIM)/.exec(f);
+    if (!lab) continue;
+    const after = f.slice(lab.index + lab[0].length);
+    for (const m of after.matchAll(NUM_TOK)) {
+      const k = tokenKurus(m[0]);
+      if (k !== null) return k;
+    }
   }
   return null;
 }
@@ -750,7 +809,7 @@ export function parseReceipt(lines: OcrLine[], today: string, history: { note: s
     const product = names.length >= 2 ? cleanItemName(names[names.length - 1]) : names.length === 1 ? cleanItemName(names[0]) : null;
     if (product) {
       if (names.length === 1) merchant = null;
-      items = [{ name: product, qty: weight }];
+      items = [withPrice({ name: product, qty: weight }, cols.unitKurus ?? inlineUnitPrice(rows) ?? undefined, undefined)];
     }
   }
   // Logo okunamadıysa işyeri adı alttaki web adresinden ("citlekci.com.tr" → "Citlekci").
@@ -759,7 +818,7 @@ export function parseReceipt(lines: OcrLine[], today: string, history: { note: s
     amountKurus: total?.kurus ?? null,
     date: findDate(rows, today),
     merchant,
-    note: composeNote(merchant, items),
+    note: composeNote(merchant, items, total?.kurus ?? null),
     items,
     category: guessCategory(merchant ?? items[0]?.name ?? null, rows, history),
     confidence: total?.confidence ?? null,
