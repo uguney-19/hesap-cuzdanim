@@ -56,6 +56,16 @@ export function addMonths(date: string, n: number): string {
 }
 
 /**
+ * Bankaların yaptığı gibi taksit bölme: her taksit kuruşa aşağı yuvarlanır, artan kuruşlar ilk taksite eklenir.
+ * 49.999,00 / 9 → ilk taksit 5.555,48, sonraki 8 taksit 5.555,44.
+ */
+export function installmentSplit(amountKurus: number, installments: number): { firstKurus: number; restKurus: number } {
+  const n = Math.max(1, installments);
+  const restKurus = Math.floor(amountKurus / n);
+  return { firstKurus: amountKurus - restKurus * (n - 1), restKurus };
+}
+
+/**
  * Ekstreye giren kalemler. Peşin işlem tek kalem. Taksitli harcamada her taksit bir ay arayla ayrı kalem;
  * kuruş artığı ilk taksite eklenir (12.500,00 / 12 → 1.041,74 + 11 × 1.041,66).
  * Limitten ise harcamanın tamamı hemen düşer (bkz. `balances`).
@@ -63,8 +73,7 @@ export function addMonths(date: string, n: number): string {
 export function postings(t: LedgerTx): { date: string; amountKurus: number }[] {
   const n = Math.max(1, t.installments ?? 1);
   if (n === 1) return [{ date: t.date, amountKurus: t.amountKurus }];
-  const base = Math.floor(t.amountKurus / n);
-  const first = t.amountKurus - base * (n - 1);
+  const { firstKurus: first, restKurus: base } = installmentSplit(t.amountKurus, n);
   return Array.from({ length: n }, (_, i) => ({ date: addMonths(t.date, i), amountKurus: i === 0 ? first : base }));
 }
 

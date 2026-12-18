@@ -9,7 +9,7 @@ import { AppText, Button, Toggle } from '@/components/ui';
 import { ReceiptPhotoThumb, ReceiptPhotoViewer } from '@/components/receipt-photo-viewer';
 import { useCategories } from '@/hooks/use-categories';
 import { Colors, Fonts, Radius } from '@/constants/theme';
-import { overdueInstallments } from '@/lib/card';
+import { installmentSplit, overdueInstallments } from '@/lib/card';
 import {
   amountTextToKurus,
   dayLabel,
@@ -114,6 +114,12 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
   const canInstall = kind === 'gider' && accounts.find((a) => a.id === accountId)?.type === 'kart';
   const effInstallments = canInstall ? installments : 1;
   const installmentText = (n: number) => (n === 1 ? 'Peşin' : `${n} taksit`);
+  // Artan kuruşlar ilk taksitte (bankalar gibi): "İlk taksit 5.555,48 · sonra 8 × 5.555,44".
+  const installmentPreview = (total: number, n: number) => {
+    const { firstKurus, restKurus } = installmentSplit(total, n);
+    if (firstKurus === restKurus) return `${n} × ${formatTL(restKurus / 100)}`;
+    return `İlk taksit ${formatTL(firstKurus / 100)} · sonra ${n - 1} × ${formatTL(restKurus / 100)}`;
+  };
   const card = canInstall ? accounts.find((a) => a.id === accountId) : undefined;
   const overdue = card ? overdueInstallments(card, date, effInstallments, today) : 0;
   // Düzenlemede tarih/taksit/kart aynı kaldıysa kayıttaki sayı korunur (o gün geçmiş olanlar); değiştiyse bugüne göre yeniden.
@@ -222,9 +228,7 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
             <AppText style={styles.perInstall}>Her ayın {Number(date.slice(8, 10))}. günü otomatik eklenecek</AppText>
           )}
           {effInstallments > 1 && kurus > 0 && (
-            <AppText style={styles.perInstall}>
-              {effInstallments} × {formatTL(Math.floor(kurus / effInstallments) / 100)}
-            </AppText>
+            <AppText style={styles.perInstall}>{installmentPreview(kurus, effInstallments)}</AppText>
           )}
 
           <View style={styles.metaRow}>

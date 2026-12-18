@@ -162,3 +162,12 @@ test('paid share keeps the remainder on the first installment; cards without day
   const bank = [{ id: 'b', type: 'banka' as const, openingKurus: 1_000_00 }];
   assert.equal(balances(bank, [{ ...tx('x', 'b', 'gider', 100_00, '2026-10-01'), paidInstallments: 1 }]).b.kurus, 900_00);
 });
+
+test('installment split puts leftover kuruş on the first, like banks', () => {
+  assert.deepEqual(C.installmentSplit(49_999_00, 9), { firstKurus: 5_555_48, restKurus: 5_555_44 });
+  assert.deepEqual(C.installmentSplit(9_000_00, 9), { firstKurus: 1_000_00, restKurus: 1_000_00 });
+  const ps = C.postings(inst('i', 'k', 49_999_00, '2026-12-18', 9));
+  assert.equal(ps[0].amountKurus, 5_555_48);
+  assert.ok(ps.slice(1).every((p) => p.amountKurus === 5_555_44));
+  assert.equal(ps.reduce((s, p) => s + p.amountKurus, 0), 49_999_00);
+});
