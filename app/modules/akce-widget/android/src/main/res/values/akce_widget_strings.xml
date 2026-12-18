@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="akce_widget_label">Akçe · Bu ay</string>
+  <string name="akce_widget_description">Bu ayın harcaması, bütçende kalan ve sıradaki ödeme. Tek dokunuşla işlem ekle.</string>
+</resources>

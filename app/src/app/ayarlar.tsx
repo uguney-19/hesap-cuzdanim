@@ -10,6 +10,8 @@ import { useCsvExport } from '@/hooks/use-csv-export';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { AppText, Toggle } from '@/components/ui';
 import { secureWindowAvailable } from '@/native/secure-window';
+import { canPinWidget, pinWidget, widgetAvailable, widgetCount } from '@/native/widget';
+import { fillAfterPin } from '@/components/widget-sync';
 import { Colors, Fonts, Radius } from '@/constants/theme';
 import { CARD_HOUR, DAILY_HOUR } from '@/lib/reminders';
 import { AUTO_LOCK_OPTIONS } from '@/storage/settings';
@@ -32,6 +34,19 @@ function Settings() {
   const { settings, setHideAmounts, updateSetting, biometric, biometricSupported, setBiometricEnabled, lastBackupAt, allowLeave } = useAppState();
   const premium = usePremium();
   const [bioError, setBioError] = useState('');
+  const [widgetNote, setWidgetNote] = useState('');
+  const widgetLocked = premium.canSell && !premium.isPremium;
+  const addWidget = () => {
+    if (widgetLocked) return router.push('/premium');
+    setWidgetNote('');
+    allowLeave();
+    if (canPinWidget() && pinWidget()) {
+      fillAfterPin();
+      setWidgetNote(widgetCount() > 0 ? 'Bir tane daha eklemek için başlatıcının penceresini onayla.' : 'Başlatıcının penceresinde "Ekle"ye dokun.');
+    } else {
+      setWidgetNote('Ana ekranda boş bir yere uzun bas → Araçlar (Widget\'lar) → Akçe.');
+    }
+  };
   const { transactions } = useAppState();
   const exportCsv = useCsvExport();
   const [csvError, setCsvError] = useState('');
@@ -86,7 +101,7 @@ function Settings() {
                   ? 'Premium üyesin · aboneliği yönet'
                   : premium.status === 'beklemede'
                     ? 'Ödeme onay bekliyor'
-                    : 'Sınırsız fiş okuma ve gelecek özellikler'
+                    : 'Son 12 ay raporu, ana ekran aracı ve gelecek özellikler'
               }
               last
               onPress={() => router.push('/premium')}
@@ -150,6 +165,22 @@ function Settings() {
             last
           />
         </Section>
+
+        {widgetAvailable && (
+          <Section label="ANA EKRAN">
+            <NavRow
+              title={widgetLocked ? 'Ana ekran aracı · Premium' : 'Ana ekran aracını ekle'}
+              sub={
+                widgetNote ||
+                (widgetLocked
+                  ? 'Bu ayın harcaması, bütçende kalan ve sıradaki ödeme ana ekranında. Akçe Premium ile.'
+                  : `Bu ayın harcaması, bütçende kalan, sıradaki ödeme ve tek dokunuşla işlem ekleme.${settings.hideAmounts ? ' Tutarları gizle açık: araçta ••• görünür.' : ''}`)
+              }
+              last
+              onPress={addWidget}
+            />
+          </Section>
+        )}
 
         <Section label="BİLDİRİMLER">
           {web ? (

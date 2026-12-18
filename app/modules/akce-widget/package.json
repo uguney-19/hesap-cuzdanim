@@ -1,0 +1,6 @@
+{
+  "name": "akce-widget",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Ana ekran aracı (Android App Widget): bu ayın harcaması, bütçe, sıradaki ödeme, hızlı ekle."
+}

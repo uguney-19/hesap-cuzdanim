@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Akçe ana ekran aracı. Metinler AkceWidgetProvider'da doldurulur. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/akce_widget_root"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@drawable/akce_widget_bg"
+  android:padding="16dp">
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:gravity="center_vertical"
+    android:orientation="vertical">
+
+    <TextView
+      android:id="@+id/akce_widget_label"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginEnd="52dp"
+      android:fontFamily="sans-serif-medium"
+      android:letterSpacing="0.1"
+      android:maxLines="1"
+      android:text="AKÇE"
+      android:textColor="#FFD6B676"
+      android:textSize="11sp" />
+
+    <TextView
+      android:id="@+id/akce_widget_amount"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginEnd="52dp"
+      android:layout_marginTop="2dp"
+      android:fontFamily="sans-serif-medium"
+      android:maxLines="1"
+      android:textColor="#FFF2EFE8"
+      android:textSize="28sp" />
+
+    <TextView
+      android:id="@+id/akce_widget_line1"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="6dp"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:textColor="#FF9AA3B2"
+      android:textSize="13sp" />
+
+    <TextView
+      android:id="@+id/akce_widget_line2"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="2dp"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:textColor="#FF9AA3B2"
+      android:textSize="13sp" />
+
+    <TextView
+      android:id="@+id/akce_widget_message"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginEnd="52dp"
+      android:layout_marginTop="6dp"
+      android:maxLines="3"
+      android:textColor="#FFF2EFE8"
+      android:textSize="15sp"
+      android:visibility="gone" />
+  </LinearLayout>
+
+  <TextView
+    android:id="@+id/akce_widget_add"
+    android:layout_width="44dp"
+    android:layout_height="44dp"
+    android:layout_gravity="top|end"
+    android:background="@drawable/akce_widget_add"
+    android:contentDescription="İşlem ekle"
+    android:gravity="center"
+    android:includeFontPadding="false"
+    android:text="+"
+    android:textColor="#FF14110A"
+    android:textSize="26sp" />
+</FrameLayout>

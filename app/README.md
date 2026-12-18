@@ -77,6 +77,14 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 - Hesaplar: varlık ve kart borcu oranı; kredi kartları kart yüzü olarak (borç, kullanım çubuğu %80'i geçince kırmızı, kullanılabilir limit).
 - Alt çubuk yüzer; ortadaki altın "+" düğmesi işlem ekler.
 
+### Ana ekran aracı (Premium, `src/lib/widget.ts`, `src/components/widget-sync.tsx`, `modules/akce-widget/`)
+
+- Android ana ekran aracı (4×2, boyutu değişir): ayın harcaması (ana sayfadaki gibi tam tutar), bütçe varsa "günde X · Y kaldı" (son %20'de sarı, aşınca kırmızı), yoksa ayın geliri; 45 gün içindeki ilk ödeme (kart son ödemesi ya da düzenli gider; bugün/yarın altın renkte). Altın "+" işlem ekleme ekranını açar (`akce://islem-ekle`), aracın kendisi uygulamayı.
+- Veritabanı şifreli olduğu için araç onu açmaz: uygulama kilidi açıkken özeti hesaplar (`widgetData`) ve uygulamanın kendi alanına (SharedPreferences) yazar. Ana ekranda araç yoksa hiçbir şey yazılmaz; son araç kaldırılınca özet silinir. "Tutarları gizle" açıksa tutarlar hiç yazılmaz, araçta ••• görünür.
+- Araç kendini 3 saatte bir yeniler: "günde X" ve sıradaki ödeme tarihe göre değişir. Ay değiştiyse eski ayın rakamını göstermez, "Akçe'yi aç" der.
+- Kilitliyken "+" ya da Premium'a dokunulursa PIN'den sonra o ekran açılır (`goAfterUnlock`, `src/components/guards.tsx`); başka ekranlarda kilit sonrası eskisi gibi ana sayfa.
+- Ayarlar → Ana ekran: "Ana ekran aracını ekle" başlatıcının ekleme penceresini açar (Android 8+); açamazsa elle ekleme tarifi. Premium değilse (ve Google Play'den satın alınabiliyorsa) satır Premium'a götürür, araç "Premium ile açılır" der ama "+" çalışır.
+
 ### Yılın özeti (`src/lib/insights.ts`, `src/app/yil-ozeti.tsx`)
 
 - Aralık ayında o yıl, Ocak ayında geçen yıl için ana sayfada "… özetin hazır" kartı çıkar; yılda en az 30 işlem gerekir. Ücretsiz.

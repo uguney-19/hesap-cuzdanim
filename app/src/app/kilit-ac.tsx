@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Glow } from '@/components/charts';
+import { goAfterUnlock } from '@/components/guards';
 import { LineIcon } from '@/components/line-icon';
 import { PIN_LENGTH, PinDots, PinPad } from '@/components/pin-pad';
 import { AppText } from '@/components/ui';
@@ -32,7 +33,7 @@ export default function KilitAc() {
 
   // Açılışta bekleme süresi devam ediyorsa göster; biyometri açıksa hemen sor.
   const tryBiometric = useCallback(async () => {
-    if (await unlockWithBiometric()) router.replace('/ana-sayfa');
+    if (await unlockWithBiometric()) goAfterUnlock();
   }, [unlockWithBiometric]);
 
   useEffect(() => {
@@ -62,7 +63,7 @@ export default function KilitAc() {
     setBusy(true);
     const r = await unlockWithPin(p);
     setBusy(false);
-    if (r.ok) return router.replace('/ana-sayfa');
+    if (r.ok) return goAfterUnlock();
     setPin('');
     setIsError(true);
     setNow(Date.now());

@@ -14,6 +14,7 @@ import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui';
+import { WidgetSync } from '@/components/widget-sync';
 import { Colors } from '@/constants/theme';
 import { AppStateProvider, useAppState } from '@/state/app-state';
 import { PremiumProvider } from '@/state/premium';
@@ -33,6 +34,7 @@ export default function RootLayout() {
     <AppStateProvider>
       <PremiumProvider>
         <StatusBar style="light" />
+        <WidgetSync />
         <Gate fontsReady={fontsLoaded || !!fontError} />
       </PremiumProvider>
     </AppStateProvider>

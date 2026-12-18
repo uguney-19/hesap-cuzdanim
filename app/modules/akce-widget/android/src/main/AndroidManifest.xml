@@ -1,0 +1,14 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- Ana ekran aracı. Sistem ve başlatıcı (launcher) güncelleme yayınını gönderebilsin diye dışa açık. -->
+    <receiver
+      android:name="expo.modules.akcewidget.AkceWidgetProvider"
+      android:exported="true"
+      android:label="@string/akce_widget_label">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/akce_widget_info" />
+    </receiver>
+  </application>
+</manifest>
