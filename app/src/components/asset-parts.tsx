@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { AppText } from '@/components/ui';
 import { alpha, Colors, Fonts, Gold, Radius } from '@/constants/theme';
-import { ASSETS, assetDef, changePct, sinceLabel } from '@/lib/assets';
+import { ASSETS, assetDef, changePct, fundOf, priceDigits, sinceLabel } from '@/lib/assets';
 import { localDate, longDate } from '@/lib/ledger';
 import { formatTL } from '@/lib/money';
 import { useAppState } from '@/state/app-state';
@@ -13,6 +13,9 @@ export function formatPct(p: number): string {
   const sign = p > 0 ? '+' : p < 0 ? '−' : '';
   return `${sign}%${Math.abs(p).toFixed(1).replace('.', ',')}`;
 }
+
+/** Bir birimin fiyatı: gram 6.025 ₺, dolar 51,23 ₺, fon 0,834358 ₺. */
+export const formatUnitPrice = (price: number, code: string | null | undefined, compact = false) => formatTL(price, priceDigits(code, price, compact));
 
 export const pctColor = (p: number | null) => (p == null || p === 0 ? Colors.textSecondary : p > 0 ? Colors.income : Colors.expense);
 
@@ -31,7 +34,9 @@ export function updatedLabel(iso: string, today = localDate()): string {
 export function PriceStrip({ codes }: { codes: string[] }) {
   const { prices, priceCache, pricesLoading, pricesError, refreshPrices } = useAppState();
   const today = localDate();
-  const held = ASSETS.filter((a) => codes.includes(a.code)).map((a) => a.code);
+  // Önce altın/döviz (katalog sırasıyla), sonra fonlar; az varlık varsa gram, dolar, euro ile tamamlanır.
+  const funds = [...new Set(codes.filter((c) => fundOf(c)))].sort();
+  const held = [...ASSETS.filter((a) => codes.includes(a.code)).map((a) => a.code), ...funds];
   const shown = [...held, ...['gram', 'USD', 'EUR'].filter((c) => !held.includes(c))].slice(0, Math.max(3, Math.min(held.length, 4)));
   const raw = priceCache.raw;
   const prev = priceCache.prev;
@@ -41,12 +46,12 @@ export function PriceStrip({ codes }: { codes: string[] }) {
         {shown.map((code) => {
           const def = assetDef(code)!;
           const p = prices[code];
-          const ch = changePct(prices, prev, code);
+          const ch = changePct(prices, prev, code, raw);
           return (
             <View key={code} style={styles.tile} accessible accessibilityLabel={`${def.short}: ${p ? formatTL(p) : 'fiyat yok'}${ch != null ? `, ${formatPct(ch)}` : ''}`}>
               <AppText style={styles.tileLabel} numberOfLines={1}>{def.short}</AppText>
               <AppText style={styles.tilePrice} numberOfLines={1} adjustsFontSizeToFit>
-                {p ? formatTL(p, p >= 1000 ? 0 : 2) : '—'}
+                {p ? formatUnitPrice(p, code, true) : '—'}
               </AppText>
               <AppText style={[styles.tileChange, { color: pctColor(ch) }]}>{ch != null ? formatPct(ch) : ' '}</AppText>
             </View>
@@ -76,6 +81,10 @@ export function PriceStrip({ codes }: { codes: string[] }) {
 /** Değerlerin kaynağı ve sınırı; hesap ayrıntısında. */
 export const PRICE_NOTE =
   'Döviz: TCMB günlük kuru (döviz alış). Altın ve gümüş: uluslararası ons fiyatı × dolar kuru; sikkelerde metal değeri. Kuyumcu ve banka fiyatları makas ve işçilik payıyla farklı olabilir.';
+
+/** Fon hesabının ayrıntısında. */
+export const FUND_NOTE =
+  'Fiyat: TEFAS’ın yayımladığı son pay fiyatı; iş günlerinde akşam güncellenir. Fon koduyla sorulur; miktarın ve tutarların gönderilmez. Alım satım emirleri genellikle sonraki fiyattan gerçekleşir.';
 
 const styles = StyleSheet.create({
   strip: { gap: 10, padding: 14, borderRadius: Radius.card, backgroundColor: Colors.surface1, borderWidth: 1, borderColor: alpha(Gold.light, 0.14) },

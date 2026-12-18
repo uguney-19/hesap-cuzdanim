@@ -101,7 +101,7 @@ function Settings() {
                   ? 'Premium üyesin · aboneliği yönet'
                   : premium.status === 'beklemede'
                     ? 'Ödeme onay bekliyor'
-                    : 'Son 12 ay, ana ekran aracı, altın/döviz kâr/zararı'
+                    : 'Son 12 ay, ana ekran aracı, yatırım kâr/zararı'
               }
               last
               onPress={() => router.push('/premium')}

@@ -4,17 +4,16 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AccountBalance, CardLimit } from '@/components/account-balance';
-import { formatPct, pctColor, PRICE_NOTE, updatedLabel } from '@/components/asset-parts';
+import { formatPct, formatUnitPrice, FUND_NOTE, pctColor, PRICE_NOTE, updatedLabel } from '@/components/asset-parts';
 import { RequireUnlocked } from '@/components/guards';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { EmptyState, TxRow } from '@/components/tx-row';
 import { AppText, Button } from '@/components/ui';
 import { Colors, Fonts, Radius } from '@/constants/theme';
 import { cardCycle, daysBetween, futureInstallmentsKurus, relativeDays } from '@/lib/card';
-import { assetDef, formatUnits, holding } from '@/lib/assets';
+import { assetDef, formatUnits, fundOf, holding, titleCaseTr } from '@/lib/assets';
 import { balances, dayLabel, groupByDay, localDate, longDate, touchesAccount } from '@/lib/ledger';
 import { useMoney } from '@/hooks/use-money';
-import { formatTL as formatPrice } from '@/lib/money';
 import { useAppState, type Account, type AccountType } from '@/state/app-state';
 import { usePremium } from '@/state/premium';
 
@@ -22,7 +21,7 @@ const TYPE_LABEL: Record<AccountType, string> = {
   banka: 'Banka hesabı',
   kart: 'Kredi kartı',
   nakit: 'Nakit cüzdan',
-  altin: 'Altın ve döviz',
+  altin: 'Altın, döviz, fon',
 };
 
 export default function HesapScreen() {
@@ -35,7 +34,7 @@ export default function HesapScreen() {
 
 function Hesap() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { accounts, transactions, deleteAccount, prices } = useAppState();
+  const { accounts, transactions, deleteAccount, prices, priceCache } = useAppState();
   const [confirm, setConfirm] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const account = accounts.find((a) => a.id === id);
@@ -45,6 +44,9 @@ function Hesap() {
   const mine = transactions.filter((t) => touchesAccount(t, account.id));
   const kart = account.type === 'kart';
   const asset = assetDef(account.asset);
+  // Fonda alt başlık TEFAS'taki adı (biliniyorsa): "Ak Portföy Yeni Teknolojiler ... Fonu".
+  const fund = fundOf(account.asset);
+  const fundTitle = fund ? priceCache.raw?.funds?.[fund]?.title : undefined;
   // Al/Sat'ta karşı hesap: ilk banka ya da nakit hesabı.
   const cashId = accounts.find((a) => a.type === 'banka' || a.type === 'nakit')?.id;
 
@@ -76,7 +78,7 @@ function Hesap() {
           </View>
           <View style={styles.half}>
             <AppText variant="heading" accessibilityRole="header" numberOfLines={1}>{account.name}</AppText>
-            <AppText variant="secondary">{asset ? asset.label : TYPE_LABEL[account.type]}</AppText>
+            <AppText variant="secondary" numberOfLines={2}>{fundTitle ? titleCaseTr(fundTitle) : asset ? asset.label : TYPE_LABEL[account.type]}</AppText>
           </View>
         </View>
 
@@ -186,6 +188,8 @@ function AssetBox({ account }: { account: Account }) {
   const premium = usePremium();
   const def = assetDef(account.asset)!;
   const price = prices[def.code];
+  const fund = fundOf(def.code);
+  const quote = fund ? priceCache.raw?.funds?.[fund] : undefined;
   const h = holding(account, transactions, price);
   const locked = premium.canSell && !premium.isPremium;
   return (
@@ -194,7 +198,7 @@ function AssetBox({ account }: { account: Account }) {
       <CycleRow
         label={`1 ${def.unit} fiyatı`}
         // Birim fiyat herkese açık bilgi: "Tutarları gizle" açıkken de gösterilir.
-        value={price ? formatPrice(price, price >= 1000 ? 0 : 2) : 'Fiyat alınamadı'}
+        value={price ? formatUnitPrice(price, def.code) : 'Fiyat alınamadı'}
       />
       {locked ? (
         <Pressable accessibilityRole="button" onPress={() => router.push('/premium')} style={styles.cycleRow}>
@@ -211,7 +215,7 @@ function AssetBox({ account }: { account: Account }) {
             <View style={styles.cycleRow}>
               <AppText style={styles.cycleLabel}>Kâr / zarar</AppText>
               <AppText style={[styles.cycleValue, { color: hidden ? Colors.text : pctColor(h.gainKurus) }]}>
-                {hidden ? tl(h.gainKurus) : `${h.gainKurus > 0 ? '+' : h.gainKurus < 0 ? '−' : ''}${tl(Math.abs(h.gainKurus))}${h.gainPct != null ? `  ${formatPct(h.gainPct)}` : ''}`}
+                {hidden ? tl(h.gainKurus) : `${h.gainKurus > 0 ? '+' : h.gainKurus < 0 ? '−' : ''}${tl(Math.abs(h.gainKurus))}${h.gainPct ? `  ${formatPct(h.gainPct)}` : ''}`}
               </AppText>
             </View>
           )}
@@ -220,7 +224,8 @@ function AssetBox({ account }: { account: Account }) {
       )}
       <AppText style={styles.note}>
         {priceCache.raw ? `${updatedLabel(priceCache.raw.at)}. ` : ''}
-        {PRICE_NOTE}
+        {quote ? `Fiyat tarihi ${longDate(quote.date)}. ` : ''}
+        {fund ? FUND_NOTE : PRICE_NOTE}
       </AppText>
     </View>
   );

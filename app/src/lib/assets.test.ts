@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { changePct, formatUnits, holding, isStale, neededSources, parseSpot, parseTcmb, parseUnits, priceMap, readPriceCache, rollPrices, sinceLabel, TROY_OUNCE_GRAMS, type RawPrices } from './assets.ts';
+import { assetDef, changePct, formatUnits, fundOf, holding, isStale, neededSources, normalizeFundCode, parseSpot, parseTcmb, parseTefas, parseUnits, priceDigits, priceMap, readPriceCache, rollPrices, sinceLabel, titleCaseTr, TROY_OUNCE_GRAMS, type RawPrices } from './assets.ts';
 import { balances, worth, type LedgerAccount, type LedgerTx } from './ledger.ts';
 
 const XML = `<?xml version="1.0" encoding="UTF-8"?>
@@ -48,10 +48,12 @@ test('fiyat tablosu: gram altın = ons × dolar ÷ 31,10; sikke ayarla', () => {
 });
 
 test('yalnızca gereken kaynaklara gidilir', () => {
-  assert.deepEqual(neededSources([]), { fx: false, gold: false, silver: false });
-  assert.deepEqual(neededSources([null, 'bilinmeyen']), { fx: false, gold: false, silver: false });
-  assert.deepEqual(neededSources(['USD']), { fx: true, gold: false, silver: false });
-  assert.deepEqual(neededSources(['ceyrek', 'gumus']), { fx: true, gold: true, silver: true });
+  assert.deepEqual(neededSources([]), { fx: false, gold: false, silver: false, funds: [] });
+  assert.deepEqual(neededSources([null, 'bilinmeyen', 'fon:', 'fon:ABCD']), { fx: false, gold: false, silver: false, funds: [] });
+  assert.deepEqual(neededSources(['USD']), { fx: true, gold: false, silver: false, funds: [] });
+  assert.deepEqual(neededSources(['ceyrek', 'gumus']), { fx: true, gold: true, silver: true, funds: [] });
+  // Yalnızca fon tutan kur bültenine gitmez; aynı fon bir kez sorulur.
+  assert.deepEqual(neededSources(['fon:TTE', 'fon:AFT', 'fon:TTE']), { fx: false, gold: false, silver: false, funds: ['AFT', 'TTE'] });
 });
 
 test('önbellek: 15 dakikada eskir; ertesi gün dünkü fiyat saklanır', () => {
@@ -136,4 +138,74 @@ test('bakiye: fiyat varsa miktar × fiyat, yoksa TL defteri', () => {
   // Varlığı seçilmemiş eski altın hesabı TL ile kalır.
   const legacy: LedgerAccount = { id: 'a', type: 'altin', openingKurus: 5_000_00 };
   assert.equal(balances([bank, legacy], txs, { ceyrek: 12_500 }).a.kurus, 53_000_00);
+});
+
+const TEFAS = {
+  errorCode: null,
+  resultList: [
+    { fonKodu: 'AFT', fonUnvan: 'AK PORTFÖY YENİ TEKNOLOJİLER YABANCI HİSSE SENEDİ FONU', tarih: '2026-12-17', fiyat: 0.83 },
+    { fonKodu: 'AFT', fonUnvan: 'AK PORTFÖY YENİ TEKNOLOJİLER YABANCI HİSSE SENEDİ FONU', tarih: '2026-12-18', fiyat: 0.834358 },
+    { fonKodu: 'AFT', fonUnvan: 'AK PORTFÖY YENİ TEKNOLOJİLER YABANCI HİSSE SENEDİ FONU', tarih: '2026-12-16', fiyat: 0.8 },
+    { fonKodu: 'AFT', tarih: '2026-12-19', fiyat: 0 },
+  ],
+};
+
+test('fon kodu: yazım, varlık tanımı', () => {
+  assert.equal(normalizeFundCode(' aft '), 'AFT');
+  assert.equal(normalizeFundCode('tı1'), 'TI1');
+  assert.equal(normalizeFundCode('afi'), 'AFI');
+  assert.equal(normalizeFundCode('AF'), null);
+  assert.equal(normalizeFundCode('AF-'), null);
+  assert.equal(fundOf('fon:AFT'), 'AFT');
+  assert.equal(fundOf('gram'), null);
+  const def = assetDef('fon:AFT');
+  assert.equal(def?.group, 'fon');
+  assert.equal(def?.unit, 'pay');
+  assert.equal(def?.defaultName, 'AFT fonu');
+  assert.equal(formatUnits(12_500_000, 'fon:AFT'), '12.500 pay');
+  assert.equal(priceDigits('fon:AFT', 0.834358), 6);
+  assert.equal(priceDigits('fon:AFT', 0.834358, true), 4);
+  assert.equal(priceDigits('fon:XYZ', 245.5, true), 2);
+  assert.equal(priceDigits('gram', 6024.5), 0);
+  assert.equal(priceDigits('USD', 51.23), 2);
+});
+
+test('TEFAS yanıtı: son ve önceki geçerli fiyat', () => {
+  const q = parseTefas(TEFAS, 'AFT');
+  assert.deepEqual(q, {
+    title: 'AK PORTFÖY YENİ TEKNOLOJİLER YABANCI HİSSE SENEDİ FONU',
+    price: 0.834358,
+    date: '2026-12-18',
+    prevPrice: 0.83,
+    prevDate: '2026-12-17',
+  });
+  assert.equal(parseTefas({ resultList: [] }, 'ZZZ'), null);
+  assert.equal(parseTefas({ resultList: null }, 'AFT'), null);
+  assert.equal(parseTefas('bozuk', 'AFT'), null);
+  // Başka fonun satırı karışmaz.
+  assert.equal(parseTefas(TEFAS, 'TTE'), null);
+  assert.equal(titleCaseTr('AK PORTFÖY YENİ TEKNOLOJİLER FONU'), 'Ak Portföy Yeni Teknolojiler Fonu');
+});
+
+test('fon fiyatı: tabloya girer, değişim TEFAS önceki günüyle, önbellekte korunur', () => {
+  const q = parseTefas(TEFAS, 'AFT')!;
+  const raw: RawPrices = { at: '2026-12-18T10:00:00.000Z', fxDate: null, fx: {}, xauUsd: null, xagUsd: null, funds: { AFT: q } };
+  const map = priceMap(raw);
+  assert.equal(map['fon:AFT'], 0.834358);
+  assert.equal(changePct(map, null, 'fon:AFT', raw), 0.5);
+  assert.equal(changePct(map, null, 'fon:TTE', raw), null);
+  // Fon yanıt vermediyse eski fiyatı kalır; eski önbellekte (funds yok) sorun çıkmaz.
+  const next = rollPrices({ raw, prev: null }, { at: '2026-12-18T10:20:00.000Z', fxDate: null, fx: {}, xauUsd: null, xagUsd: null, funds: {} });
+  assert.equal(priceMap(next.raw)['fon:AFT'], 0.834358);
+  const legacy = rollPrices({ raw: { at: '2026-12-18T09:00:00.000Z', fxDate: null, fx: { USD: 51 }, xauUsd: null, xagUsd: null }, prev: null }, raw);
+  assert.equal(priceMap(legacy.raw).USD, 51);
+  assert.equal(priceMap(legacy.raw)['fon:AFT'], 0.834358);
+});
+
+test('fon: 12.000 pay ortalama maliyet ve değer', () => {
+  const acc: LedgerAccount = { id: 'f', type: 'altin', openingKurus: 1_000_000, asset: 'fon:AFT', openingUnitsMilli: 12_000_000 };
+  const h = holding(acc, [], 0.834358);
+  assert.equal(h.valueKurus, 1_001_230);
+  assert.equal(h.gainKurus, 1_230);
+  assert.equal(h.gainPct, 0.1);
 });

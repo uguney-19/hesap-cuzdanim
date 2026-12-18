@@ -6,22 +6,31 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { AppText, Button } from '@/components/ui';
 import { Colors, Fonts, Radius } from '@/constants/theme';
-import { ASSETS, assetDef, parseUnits, unitsToText } from '@/lib/assets';
-import { unitsValueKurus } from '@/lib/ledger';
+import { formatUnitPrice } from '@/components/asset-parts';
+import { ASSETS, assetDef, FUND_PREFIX, normalizeFundCode, parseUnits, titleCaseTr, unitsToText, type FundQuote } from '@/lib/assets';
+import { longDate, unitsValueKurus } from '@/lib/ledger';
 import { formatPlain, parseTL } from '@/lib/money';
 import { useMoney } from '@/hooks/use-money';
 import { requestPermission } from '@/notify/notify';
+import { fetchFund } from '@/prices/fetch';
 import { useAppState, type Account, type AccountType } from '@/state/app-state';
 
 const TYPES: { id: AccountType; label: string; name: string; amountLabel: string }[] = [
   { id: 'banka', label: 'Banka hesabı', name: 'Vadesiz', amountLabel: 'GÜNCEL BAKİYE' },
   { id: 'kart', label: 'Kredi kartı', name: 'Kredi kartım', amountLabel: 'KART LİMİTİ' },
   { id: 'nakit', label: 'Nakit cüzdan', name: 'Cüzdan', amountLabel: 'ELİNDEKİ NAKİT' },
-  { id: 'altin', label: 'Altın ve döviz', name: 'Gram altın', amountLabel: 'GÜNCEL DEĞER' },
+  { id: 'altin', label: 'Altın, döviz, fon', name: 'Gram altın', amountLabel: 'GÜNCEL DEĞER' },
 ];
 
 /** Web'de tarayıcının kendi odak halkası yerine altın kenarlık görünsün (RN tipleri 'none' değerini tanımıyor). */
 const noWebOutline = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null;
+
+/** Fon kodunun TEFAS'ta aranması. */
+type FundLookup =
+  | { status: 'idle' }
+  | { status: 'loading'; fund: string }
+  | { status: 'ok'; fund: string; quote: FundQuote }
+  | { status: 'none' | 'error'; fund: string };
 
 /** "" → null (boş), 1-31 → sayı, başka → undefined (geçersiz). */
 function parseDay(v: string): number | null | undefined {
@@ -43,6 +52,11 @@ export function AccountForm({ mode, account }: { mode: 'onboarding' | 'add' | 'e
   const editing = mode === 'edit' && account ? account : null;
   // Altın/döviz: izlenen varlık (null = eski usul, TL ile tutulan hesap).
   const [asset, setAsset] = useState<string | null>(editing ? (editing.asset ?? null) : 'gram');
+  // Yeni hesapta "Yatırım fonu" seçiliyse fon kodu yazılır ve TEFAS'ta aranır (düzenlemede varlık sabit).
+  const [fundMode, setFundMode] = useState(false);
+  const [fundText, setFundText] = useState('');
+  const [lookup, setLookup] = useState<FundLookup>({ status: 'idle' });
+  const [lookupTry, setLookupTry] = useState(0);
   const [units, setUnits] = useState(editing?.openingUnitsMilli ? unitsToText(editing.openingUnitsMilli) : '');
   const [type, setType] = useState<AccountType>(editing?.type ?? 'banka');
   const [name, setName] = useState(editing?.name ?? 'Vadesiz');
@@ -52,28 +66,58 @@ export function AccountForm({ mode, account }: { mode: 'onboarding' | 'add' | 'e
   const [dueDay, setDueDay] = useState(editing?.dueDay ? String(editing.dueDay) : '');
   const [dueTouched, setDueTouched] = useState(!!editing?.dueDay);
   const [saving, setSaving] = useState(false);
-  const [focus, setFocus] = useState<'ad' | 'tutar' | 'kesim' | 'odeme' | 'miktar' | null>(null);
+  const [focus, setFocus] = useState<'ad' | 'tutar' | 'kesim' | 'odeme' | 'miktar' | 'fon' | null>(null);
   const current = TYPES.find((t) => t.id === type)!;
-  const def = type === 'altin' ? assetDef(asset) : null;
+  const fundCode = fundMode ? normalizeFundCode(fundText) : null;
+  const found = lookup.status === 'ok' && lookup.fund === fundCode ? lookup.quote : null;
+  // Fonda varlık, kod TEFAS'ta bulununca belli olur; o zamana dek miktar ve tutar sorulmaz.
+  const fundPending = type === 'altin' && fundMode && !found;
+  const def = type !== 'altin' ? null : fundMode ? (found && fundCode ? assetDef(FUND_PREFIX + fundCode) : null) : assetDef(asset);
   const unitsMilli = units.trim() === '' ? 0 : parseUnits(units, def?.decimals ?? 3);
-  const price = def ? prices[def.code] : undefined;
+  const price = def ? (prices[def.code] ?? found?.price) : undefined;
   const liveKurus = price && unitsMilli ? unitsValueKurus(unitsMilli, price) : null;
   // Varlık hesabında tutar alanı alış maliyetidir ve boş bırakılabilir (bugünkü değer kullanılır).
   const value = def && amount.trim() === '' ? 0 : parseTL(amount);
   const kesim = parseDay(statementDay);
   const odeme = parseDay(dueDay);
   const daysValid = type !== 'kart' || (kesim !== undefined && odeme !== undefined && (kesim === null) === (odeme === null));
-  const valid = name.trim().length > 0 && value !== null && daysValid && (!def || unitsMilli !== null);
+  const valid = name.trim().length > 0 && value !== null && daysValid && (!def || unitsMilli !== null) && !fundPending;
 
-  // Seçilen varlığın fiyatı (güncel değeri göstermek için); yalnızca altın/döviz seçiliyken.
-  const code = def?.code;
+  // Seçilen varlığın fiyatı (güncel değeri göstermek için); yalnızca altın/döviz seçiliyken. Fonun fiyatı aramadan gelir.
+  const code = fundMode ? null : def?.code;
   useEffect(() => {
     if (code) refreshPrices({ codes: [code] });
   }, [code, refreshPrices]);
 
+  // Fon kodu 3 karakter olunca (yazmayı bitirmesi için kısa bir beklemeyle) TEFAS'ta aranır.
+  useEffect(() => {
+    if (!fundCode) return;
+    let live = true;
+    const t = setTimeout(() => {
+      setLookup({ status: 'loading', fund: fundCode });
+      fetchFund(fundCode).then(
+        (quote) => {
+          if (!live) return;
+          setLookup(quote ? { status: 'ok', fund: fundCode, quote } : { status: 'none', fund: fundCode });
+          if (quote && !nameTouched) setName(assetDef(FUND_PREFIX + fundCode)!.defaultName);
+        },
+        () => live && setLookup({ status: 'error', fund: fundCode }),
+      );
+    }, 350);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [fundCode, lookupTry, nameTouched]);
+
   const pickAsset = (c: string | null) => {
+    setFundMode(false);
     setAsset(c);
     if (!nameTouched) setName(assetDef(c)?.defaultName ?? 'Altın');
+  };
+  const pickFund = () => {
+    setFundMode(true);
+    if (!nameTouched) setName(found && fundCode ? assetDef(FUND_PREFIX + fundCode)!.defaultName : 'Yatırım fonu');
   };
 
   const onStatementDay = (v: string) => {
@@ -86,7 +130,7 @@ export function AccountForm({ mode, account }: { mode: 'onboarding' | 'add' | 'e
 
   const pick = (t: (typeof TYPES)[number]) => {
     setType(t.id);
-    if (!nameTouched) setName(t.id === 'altin' ? (assetDef(asset)?.defaultName ?? t.name) : t.name);
+    if (!nameTouched) setName(t.id === 'altin' ? (fundMode ? (def?.defaultName ?? 'Yatırım fonu') : (assetDef(asset)?.defaultName ?? t.name)) : t.name);
   };
 
   const done = () => {
@@ -163,12 +207,48 @@ export function AccountForm({ mode, account }: { mode: 'onboarding' | 'add' | 'e
               <AppText variant="label">NE TUTUYORSUN?</AppText>
               <View style={styles.chips}>
                 {ASSETS.map((a) => (
-                  <Chip key={a.code} label={a.short} selected={asset === a.code} onPress={() => pickAsset(a.code)} />
+                  <Chip key={a.code} label={a.short} selected={!fundMode && asset === a.code} onPress={() => pickAsset(a.code)} />
                 ))}
-                <Chip label="Diğer (TL ile)" selected={asset === null} onPress={() => pickAsset(null)} />
+                <Chip label="Yatırım fonu" selected={fundMode} onPress={pickFund} />
+                <Chip label="Diğer (TL ile)" selected={!fundMode && asset === null} onPress={() => pickAsset(null)} />
               </View>
-              {def && <AppText style={styles.hint}>{def.label}{price ? ` · 1 ${def.unit} ≈ ${formatTL(price, price < 100 ? 2 : 0)}` : ''}</AppText>}
-              {!def && <AppText style={styles.hint}>Fiyatı takip edilmez; değeri TL olarak sen girersin.</AppText>}
+              {!fundMode && def && <AppText style={styles.hint}>{def.label}{price ? ` · 1 ${def.unit} ≈ ${formatUnitPrice(price, def.code)}` : ''}</AppText>}
+              {!fundMode && !def && <AppText style={styles.hint}>Fiyatı takip edilmez; değeri TL olarak sen girersin.</AppText>}
+            </View>
+          )}
+          {type === 'altin' && !editing && fundMode && (
+            <View style={styles.field}>
+              <AppText variant="label" nativeID="fonLabel">FON KODU</AppText>
+              <TextInput
+                accessibilityLabelledBy="fonLabel"
+                value={fundText}
+                onChangeText={(v) => setFundText(v.replace(/[İı]/g, 'I').replace(/[^0-9A-Za-z]/g, '').toUpperCase().slice(0, 3))}
+                onFocus={() => setFocus('fon')}
+                onBlur={() => setFocus(null)}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                maxLength={3}
+                placeholder="örn. AFT"
+                placeholderTextColor={Colors.line}
+                selectionColor={Colors.accent}
+                style={[styles.input, styles.fundInput, noWebOutline, focus === 'fon' && styles.focused]}
+              />
+              {!fundCode && <AppText style={styles.hint}>TEFAS’taki 3 harfli kod. Fonun sayfasında ya da bankanın uygulamasında yazar.</AppText>}
+              {fundCode && lookup.status === 'loading' && <AppText style={styles.hint}>TEFAS’ta aranıyor…</AppText>}
+              {found && (
+                <View style={styles.fundCard}>
+                  <AppText style={styles.fundTitle}>{titleCaseTr(found.title)}</AppText>
+                  <AppText style={styles.hint}>1 pay ≈ {formatUnitPrice(found.price, def?.code)} · {longDate(found.date)}</AppText>
+                </View>
+              )}
+              {fundCode && lookup.status === 'none' && lookup.fund === fundCode && (
+                <AppText style={styles.error}>TEFAS’ta {fundCode} kodlu fon bulunamadı. Kodu kontrol et.</AppText>
+              )}
+              {fundCode && lookup.status === 'error' && lookup.fund === fundCode && (
+                <Pressable accessibilityRole="button" onPress={() => setLookupTry((n) => n + 1)} hitSlop={6}>
+                  <AppText style={styles.error}>TEFAS’a ulaşılamadı. İnternet bağlantını kontrol et. <AppText style={styles.retry}>Tekrar dene</AppText></AppText>
+                </Pressable>
+              )}
             </View>
           )}
           {editing && def && (
@@ -200,6 +280,7 @@ export function AccountForm({ mode, account }: { mode: 'onboarding' | 'add' | 'e
             </View>
           )}
 
+          {!fundPending && (
           <View style={styles.field}>
             <AppText variant="label" nativeID="tutarLabel">
               {def ? 'ALIŞ MALİYETİ (TOPLAM)' : editing && type !== 'kart' ? 'AÇILIŞ BAKİYESİ' : current.amountLabel}
@@ -272,6 +353,7 @@ export function AccountForm({ mode, account }: { mode: 'onboarding' | 'add' | 'e
               <AppText style={styles.hint}>Hesabı eklediğin günkü bakiye. Sonraki işlemler bunun üstüne eklenir.</AppText>
             )}
           </View>
+          )}
 
           {!editing && (
             <View style={styles.note}>
@@ -340,6 +422,10 @@ const styles = StyleSheet.create({
   amountInput: { flex: 1, height: 48, color: Colors.text, fontFamily: Fonts.bold, fontSize: 20, fontVariant: ['tabular-nums'] },
   currency: { fontFamily: Fonts.semibold, fontSize: 16, color: Colors.textSecondary },
   error: { fontSize: 13, color: Colors.expense },
+  retry: { fontSize: 13, fontFamily: Fonts.semibold, color: Colors.accent },
+  fundInput: { fontFamily: Fonts.bold, fontSize: 20, letterSpacing: 4 },
+  fundCard: { gap: 2, padding: 12, borderRadius: Radius.button, backgroundColor: Colors.surface1, borderWidth: 1, borderColor: Colors.line },
+  fundTitle: { fontFamily: Fonts.semibold, fontSize: 14, lineHeight: 19, color: Colors.text },
   note: { marginTop: 16, flexDirection: 'row', gap: 10, padding: 14, borderRadius: Radius.button, backgroundColor: Colors.surface1 },
   noteText: { flex: 1, fontSize: 13, lineHeight: 19, color: Colors.textSecondary },
   footer: { paddingHorizontal: 20, paddingBottom: 8, gap: 6 },

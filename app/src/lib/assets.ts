@@ -5,6 +5,7 @@
  * Fiyatlar:
  * - Döviz: TCMB günlük kurları (today.xml), döviz alış.
  * - Altın, gümüş: ons fiyatı (USD, gold-api.com) × TCMB dolar kuru ÷ 31,1034768 g.
+ * - Yatırım fonu: TEFAS'ın yayımladığı son pay fiyatı (günde bir kez, iş günleri).
  * Altın sikkelerde değer metal içeriğidir (gram × ayar); kuyumcu fiyatı işçilik payıyla farklı olabilir.
  */
 import { localDate, monthLocative, shiftDay, signedFor, unitsValueKurus, type LedgerAccount, type LedgerTx, type PriceMap } from './ledger.ts';
@@ -23,9 +24,9 @@ export type AssetDef = {
   unit: string;
   /** Miktarda en çok kaç ondalık. */
   decimals: number;
-  group: 'altin' | 'doviz';
+  group: 'altin' | 'doviz' | 'fon';
   /** Fiyatın dayandığı kaynak. */
-  base: 'XAU' | 'XAG' | Fx;
+  base: 'XAU' | 'XAG' | Fx | 'FON';
   /** XAU/XAG: bir birimdeki saf metal (gram). Döviz: 1. */
   grams: number;
   /** Hesap eklerken önerilen ad. */
@@ -51,7 +52,88 @@ export const ASSETS: AssetDef[] = [
   { code: 'CHF', label: 'İsviçre frangı', short: 'Frank', unit: 'CHF', decimals: 2, group: 'doviz', base: 'CHF', grams: 1, defaultName: 'Frank' },
 ];
 
-export const assetDef = (code: string | null | undefined): AssetDef | null => ASSETS.find((a) => a.code === code) ?? null;
+/** Yatırım fonu varlık kodu: "fon:" + TEFAS fon kodu (ör. "fon:AFT"). */
+export const FUND_PREFIX = 'fon:';
+
+/** Kullanıcının yazdığı fon kodu → "AFT"; TEFAS kodu 3 harf/rakam. Geçersizse null. */
+export function normalizeFundCode(text: string): string | null {
+  const c = text.trim().replace(/[İı]/g, 'I').toUpperCase();
+  return /^[A-Z0-9]{3}$/.test(c) ? c : null;
+}
+
+/** "fon:AFT" → "AFT"; fon değilse null. */
+export const fundOf = (code: string | null | undefined): string | null =>
+  code && code.startsWith(FUND_PREFIX) ? normalizeFundCode(code.slice(FUND_PREFIX.length)) : null;
+
+const fundDef = (fund: string): AssetDef => ({
+  code: FUND_PREFIX + fund,
+  label: `Yatırım fonu (${fund})`,
+  short: fund,
+  unit: 'pay',
+  decimals: 3,
+  group: 'fon',
+  base: 'FON',
+  grams: 1,
+  defaultName: `${fund} fonu`,
+});
+
+export function assetDef(code: string | null | undefined): AssetDef | null {
+  const fund = fundOf(code);
+  if (fund) return fundDef(fund);
+  return ASSETS.find((a) => a.code === code) ?? null;
+}
+
+/** Bir fonun TEFAS'taki son fiyatı ve bir önceki iş günününki. */
+export type FundQuote = {
+  /** Fonun tam adı (TEFAS'taki gibi). */
+  title: string;
+  /** 1 payın TL fiyatı. */
+  price: number;
+  /** Fiyatın tarihi (YYYY-AA-GG). */
+  date: string;
+  prevPrice: number | null;
+  prevDate: string | null;
+};
+
+/** TEFAS fonFiyatBilgiGetir yanıtı → son ve önceki fiyat. Fon yoksa ya da yanıt beklenmedikse null. */
+export function parseTefas(json: unknown, fund: string): FundQuote | null {
+  const list = (json as { resultList?: unknown } | null)?.resultList;
+  if (!Array.isArray(list)) return null;
+  const rows = list
+    .filter((r): r is { fonKodu: string; fonUnvan?: unknown; tarih: string; fiyat: number } => {
+      const o = r as Record<string, unknown> | null;
+      return (
+        !!o &&
+        o.fonKodu === fund &&
+        typeof o.tarih === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(o.tarih) &&
+        typeof o.fiyat === 'number' &&
+        Number.isFinite(o.fiyat) &&
+        o.fiyat > 0
+      );
+    })
+    .sort((a, b) => a.tarih.localeCompare(b.tarih));
+  const last = rows[rows.length - 1];
+  if (!last) return null;
+  const prev = rows.length > 1 ? rows[rows.length - 2] : undefined;
+  return {
+    title: typeof last.fonUnvan === 'string' && last.fonUnvan.trim() ? last.fonUnvan.trim() : fund,
+    price: last.fiyat,
+    date: last.tarih,
+    prevPrice: prev?.fiyat ?? null,
+    prevDate: prev?.tarih ?? null,
+  };
+}
+
+/** "AK PORTFÖY YENİ TEKNOLOJİLER ... FONU" → "Ak Portföy Yeni Teknolojiler ... Fonu". */
+export function titleCaseTr(text: string): string {
+  return text
+    .toLocaleLowerCase('tr-TR')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toLocaleUpperCase('tr-TR') + w.slice(1))
+    .join(' ');
+}
 
 /** Ağdan gelen ham fiyatlar; önbellekte bu saklanır. */
 export type RawPrices = {
@@ -64,6 +146,8 @@ export type RawPrices = {
   /** Ons fiyatı, USD. */
   xauUsd: number | null;
   xagUsd: number | null;
+  /** Fon kodu → son TEFAS fiyatı. Eski önbellekte yok. */
+  funds?: Record<string, FundQuote>;
 };
 
 /** TCMB today.xml → tarih ve döviz alış kurları. Bulunamayan kur yazılmaz. */
@@ -98,20 +182,22 @@ export function priceMap(raw: RawPrices | null): PriceMap {
       const ounce = a.base === 'XAU' ? raw.xauUsd : raw.xagUsd;
       if (ounce && usd) out[a.code] = (ounce * usd * a.grams) / TROY_OUNCE_GRAMS;
     } else {
-      const rate = raw.fx[a.base];
+      const rate = raw.fx[a.base as Fx];
       if (rate) out[a.code] = rate;
     }
   }
+  for (const [fund, q] of Object.entries(raw.funds ?? {})) if (q.price > 0) out[FUND_PREFIX + fund] = q.price;
   return out;
 }
 
 /** Hangi kaynaklara gidilecek: yalnızca tutulan varlıkların ihtiyacı kadar. Hiç varlık yoksa hiçbiri. */
-export function neededSources(codes: (string | null | undefined)[]): { fx: boolean; gold: boolean; silver: boolean } {
+export function neededSources(codes: (string | null | undefined)[]): { fx: boolean; gold: boolean; silver: boolean; funds: string[] } {
   const defs = codes.map(assetDef).filter((a): a is AssetDef => !!a);
   const gold = defs.some((a) => a.base === 'XAU');
   const silver = defs.some((a) => a.base === 'XAG');
-  // Altın ve gümüşün TL fiyatı için de dolar kuru gerekir.
-  return { fx: defs.length > 0, gold, silver };
+  const funds = [...new Set(defs.map((a) => fundOf(a.code)).filter((f): f is string => !!f))].sort();
+  // Altın ve gümüşün TL fiyatı için de dolar kuru gerekir. Fon fiyatı zaten TL.
+  return { fx: defs.some((a) => a.base !== 'FON'), gold, silver, funds };
 }
 
 /** Önbellekteki fiyat bu kadar dakikadan eskiyse yenilenir. */
@@ -138,6 +224,7 @@ export function rollPrices(cache: PriceCache, fresh: RawPrices): PriceCache {
     fx: { ...(old?.fx ?? {}), ...fresh.fx },
     xauUsd: fresh.xauUsd ?? old?.xauUsd ?? null,
     xagUsd: fresh.xagUsd ?? old?.xagUsd ?? null,
+    funds: { ...(old?.funds ?? {}), ...(fresh.funds ?? {}) },
   };
   let prev = cache.prev;
   if (old) {
@@ -162,12 +249,26 @@ export function readPriceCache(text: string | null): PriceCache {
   }
 }
 
-/** Önceki güne göre değişim, yüzde (bir ondalık). Karşılaştırılacak fiyat yoksa null. */
-export function changePct(now: PriceMap, prev: PriceCache['prev'], code: string): number | null {
-  const a = now[code];
-  const b = prev?.map[code];
+/**
+ * Önceki güne göre değişim, yüzde (bir ondalık). Karşılaştırılacak fiyat yoksa null.
+ * Fonda TEFAS'ın bir önceki iş günü fiyatıyla karşılaştırılır (`raw` verilirse).
+ */
+export function changePct(now: PriceMap, prev: PriceCache['prev'], code: string, raw?: RawPrices | null): number | null {
+  const fund = fundOf(code);
+  const q = fund ? raw?.funds?.[fund] : undefined;
+  const a = q ? q.price : now[code];
+  const b = q ? q.prevPrice : fund ? null : prev?.map[code];
   if (!a || !b) return null;
   return Math.round(((a - b) / b) * 1000) / 10;
+}
+
+/**
+ * Birim fiyatın ondalığı: fonda TEFAS gibi 6 (`compact`: küçük kutuda 4; 100 ₺ ve üstünde 2),
+ * diğerlerinde 1.000 ₺ ve üstünde 0, altında 2.
+ */
+export function priceDigits(code: string | null | undefined, price: number, compact = false): number {
+  if (fundOf(code)) return price >= (compact ? 100 : 1000) ? 2 : compact ? 4 : 6;
+  return price >= 1000 ? 0 : 2;
 }
 
 /** Değişimin karşılaştırıldığı gün: "dün" ya da "15 Aralık". */

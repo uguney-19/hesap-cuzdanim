@@ -30,7 +30,7 @@ const GROUPS: { type: AccountType; label: string }[] = [
   { type: 'banka', label: 'BANKA' },
   { type: 'nakit', label: 'NAKİT' },
   { type: 'kart', label: 'KARTLAR' },
-  { type: 'altin', label: 'ALTIN VE DÖVİZ' },
+  { type: 'altin', label: 'ALTIN, DÖVİZ VE FON' },
 ];
 
 export default function Hesaplar() {

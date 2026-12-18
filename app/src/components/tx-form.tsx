@@ -4,6 +4,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { IconPaths, LineIcon } from '@/components/line-icon';
+import { formatUnitPrice } from '@/components/asset-parts';
 import { MonthCalendar } from '@/components/month-calendar';
 import { AppText, Button, Toggle } from '@/components/ui';
 import { ReceiptPhotoThumb, ReceiptPhotoViewer } from '@/components/receipt-photo-viewer';
@@ -250,12 +251,12 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
           )}
           {asset && unitsMilli !== null && kurus > 0 && (
             <AppText style={styles.perInstall}>
-              {formatUnits(unitsMilli, asset.code)} · birimi {formatTL(kurus / 100 / (unitsMilli / 1000))}
+              {formatUnits(unitsMilli, asset.code)} · birimi {formatUnitPrice(kurus / 100 / (unitsMilli / 1000), asset.code)}
             </AppText>
           )}
           {priceWarn && unitPrice !== undefined && (
             <AppText style={styles.priceWarn}>
-              Bugün 1 {asset?.unit} ≈ {formatTL(unitPrice)}. Tutar alanına birim fiyatı değil, toplam tutarı yaz.
+              Bugün 1 {asset?.unit} ≈ {formatUnitPrice(unitPrice, asset?.code)}. Tutar alanına birim fiyatı değil, toplam tutarı yaz.
             </AppText>
           )}
 
