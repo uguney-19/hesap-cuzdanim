@@ -1,0 +1,6 @@
+{
+  "name": "akce-screen",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Ekran görüntüsü ve kaydını engelleme (Android FLAG_SECURE)."
+}

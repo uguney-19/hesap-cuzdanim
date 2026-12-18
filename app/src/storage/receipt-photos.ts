@@ -1,6 +1,8 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import type { ReceiptPhoto } from '@/ocr/ocr';
+/** Eski sürümlerde fişle birlikte saklanan görüntü: gri tonlu JPEG, base64. */
+export type ReceiptPhoto = { data: string; width: number; height: number };
+
 
 /**
  * İşleme bağlı fiş görüntüsü. Veritabanında (SQLCipher ile şifreli) durur, telefonun galerisine yazılmaz.

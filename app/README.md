@@ -26,7 +26,7 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 | İşlemler | `src/app/(tabs)/islemler.tsx` | Ay ay gezinme, gelir/gider/net, gün gün gruplu liste (Bugün, Dün, 11 Aralık Cuma). **Arama** (not, kategori, hesap adı, tutar; Türkçe harfsiz yazım da bulur: "sut" → "süt") ve **filtre** (tür, hesap, kategori, dönem: bu ay / son 3 ay / bu yıl / tümü; `src/lib/search.ts`). Sağ üstteki düğme listedekileri **Excel'e aktarır** |
 | Planla | `src/app/(tabs)/planla.tsx` | **Ödemeler:** ay takvimi, son ödeme (kırmızı) ve hesap kesim (mavi) noktaları, güne dokununca o günün listesi. **Taksitler:** 12 aylık taksit yükü grafiği, "Ocak'ta kartlarına toplam … taksit gelecek", devam eden taksitler. **Bütçe** (`src/components/budget-plan.tsx`): ay toplamı, günlük pay, tek cümlelik uyarı, kategori çubukları |
 | Hesaplar | `src/app/(tabs)/hesaplar.tsx` | Türe göre gruplu bakiyeler; kartta borç, kullanılabilir limit |
-| Hızlı işlem ekle | `src/app/islem-ekle.tsx` | **Tutar → kategori → Kaydet, 3 dokunuş.** Gider/gelir, son kullanılan 6 kategori + "Tüm kategoriler", hesap önerisi. Yeni giderde sağ üstteki fiş simgesi **karekodu ya da fişi okur** |
+| Hızlı işlem ekle | `src/app/islem-ekle.tsx` | **Tutar → kategori → Kaydet, 3 dokunuş.** Gider/gelir, son kullanılan 6 kategori + "Tüm kategoriler", hesap önerisi. |
 | İşlem düzenle / sil | `src/app/islem/[id].tsx` | Listedeki işleme dokununca açılır; aynı form (`src/components/tx-form.tsx`), sağ üstte sil (onaylı) |
 | Hesap ekle | `src/app/hesap-ekle.tsx` | İlk hesap formunun aynısı (`src/components/account-form.tsx`) |
 | Hesap detayı | `src/app/hesap/[id].tsx` | Bakiye (kartta borç, limit çubuğu), hareketler, "Borç öde", "Harcama/İşlem ekle", hesabı sil (onaylı) |
@@ -94,53 +94,14 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 - `=`, `+`, `-`, `@` ile başlayan metinlerin başına `'` eklenir (Excel formül olarak çalıştırmasın).
 - Dosya şifresizdir; paylaşım sayfasıyla gider.
 
-### Karekodla ekleme (`src/lib/qr-invoice.ts`, `src/components/qr-scanner.tsx`)
+### Eski fiş görüntüleri
 
-- Yeni gider formunda sağ üstteki fiş simgesi → **Karekod okut**: kamera açılır, e-Arşiv / e-Fatura / e-Adisyon karekodu çerçeveye gelince okunur. Fener düğmesi var.
-- Karekod GİB'in "Karekod Standardı Kılavuzu"ndaki JSON'dur: tutar (`odenecek`, yoksa `vergidahil`; e-Adisyonda `ödenecek(TRY)`), tarih (`tarih`, YYYY-AA-GG), satıcının vergi numarası (`vkntckn`), belgenin tekil numarası (`ettn`). Tutar ve tarih kesindir.
-- **İşyeri adı karekodda yok.** İlk seferde not olarak yazılır; aynı vergi numarasından sonraki faturada not ve kategori kendiliğinden gelir.
-- **Aynı fatura iki kez eklenmez:** ETTN kayıtlıysa "Bu fatura zaten eklenmiş" (tarih, tutar, not) çıkar; "Vazgeç" ya da "Yine de ekle".
-- Döviz faturası (USD/EUR) doldurulmaz, "tutarı TL olarak elle gir" der. İade faturası gelir (İade kategorisi) olarak doldurulur. Fatura karekodu olmayan (Wi-Fi, bağlantı) karekodlarda tarama sürer, ne olduğunu söyler.
-- Fotoğraf çek / galeriden seç ile gelen fotoğrafta da karekod aranır (e-postayla gelen faturanın ekran görüntüsü gibi): varsa tutar ve tarih karekoddan, işyeri adı fotoğraftaki yazıdan alınır.
-- Görüntü kaydedilmez, hiçbir yere gönderilmez. Canlı okuma `expo-camera` (ML Kit); fotoğraftaki karekod kendi modülümüzde (ML Kit, uygulamanın içinde).
-- Yazar kasa (ÖKC) fişlerinde fatura karekodu yok; e-belge karekodu yalnızca doğrulama bağlantısı taşıyor (tutar yok). Bunlar için "Fotoğraf çek".
-- Kayıtta `seller_id` ve `doc_id` sütunları (şema v11).
-
-### Fişten okuma (`src/lib/receipt.ts`, `src/ocr/`, `modules/akce-ocr/`)
-
-- Yeni gider formunda sağ üstteki fiş simgesi → "Fotoğraf çek" ya da "Galeriden seç". Tutar, tarih, not (işyeri adı) ve kategori doldurulur; altında "Fişten okundu: … Kaydetmeden önce kontrol et." yazar. Kaydetmek yine kullanıcıda.
-- **Fotoğraf telefondan çıkmaz, internet gerekmez.** Yazı tanıma Google ML Kit ile cihazda yapılır; model uygulamanın içindedir (Play hizmetleri indirmesi yok). Yerel Expo modülü: `modules/akce-ocr` (Android). Büyük fotoğraf okumadan önce küçültülür, EXIF yönü düzeltilir.
-- Ayrıştırma saf JS ve testli (`receipt.test.ts`): satırlar konumlarına göre birleştirilir (etiket solda, tutar sağda), "GENEL TOPLAM / ÖDENECEK / TOPLAM / TUTAR" önceliğiyle toplam bulunur; TOPKDV, ara toplam, indirim, para üstü toplam sayılmaz. Ödeme satırı (kredi kartı / nakit) aynı tutarı gösteriyorsa güven yüksek. Etiket yoksa en büyük yıldızlı tutar. OCR'ın O/0 karışması düzeltilir.
-- **Açıklama "Firma - Ürün - ağırlık"**: tek üründe birim fiyat × miktar = tutar da yazılır: "Opet Petrolcülük - Motorin - 45,90 x 32,15 lt = 1.475,69", "Yeşil Manav - Domates - 29,90 x 1,25 kg = 37,38" (çarpım tutarı %1 içinde tutmuyorsa birim fiyat yanlış okunmuştur, yalnızca miktar yazılır; gr/ml'de kilo/litre fiyatı da denenir; 80 harfe sığmazsa yalnızca miktar); birkaç üründe "Migros - Süt 1 lt, Ekmek 350 gr +3 ürün" (en çok 80 harf). Ürünler TOPLAM'dan önceki kalem satırlarından; miktar "1,250 KG X 29,90" satırından. Kayıt no, MERSİS, vergi dairesi, telefon, terminal no, kasiyer gibi satırlar açıklamaya girmez.
-- **Birim fiyat tutar sayılmaz**: "X 45,90", "29,90 TL/KG", "BİRİM FİYAT", "LT FİYATI" satırlarındaki tutarlar ve "32,15 LT" gibi miktarlar toplam adayı değildir. TOPLAM etiketinin altındaki satır bir kalemse oradan tutar alınmaz.
-- **Tartı etiketi** (şarküteri, kasap, manav): "AMB.TAR · T.E.T.T. · B.FİYAT · NET KG · TUTAR" gibi başlık satırı tanınır, değerler alttaki satırdan sütun sütun eşlenir: tutar TUTAR'ın, ağırlık NET'in, birim fiyat B.FİYAT'ın altından (birim fiyat yalnızca açıklamaya girer, tutar sayılmaz); tarihler yok sayılır. Başlık satırı işyeri adı ya da ürün sayılmaz. Açıklama "Dana Kıyma - 449,90 x 0,418 kg = 187,88" (üstte market adı varsa "Migros - Beyaz Peynir - 289,90 x 0,5 kg = 144,95"). Değerler satır içindeyse ("NET: 1,253 KG") de okunur. Fişte TOPLAM / ÖDENECEK varsa o esas.
-- **Eğik ya da yan çekilmiş fotoğraf**: satırların eğimi ve gerçek yüksekliği (ML Kit köşe noktaları) ölçülür, satırlar her açıda (90° yan dahil) düzeltilerek birleştirilir; sağdaki tutar alt satıra kaymaz.
-- Tutar etiketin **sağında ya da altında** aranır: "385.00  0,488  TUTAR" satırında soldaki 385.00 birim fiyat sütunudur, tutar TUTAR'ın altındaki 187,88'dir.
-- Logo okunamazsa işyeri adı fişteki web adresinden ("citlekci.com.tr" → "Citlekci"). Kayıt/kod satırları ("TR-19-K-009628") ürün adı olmaz.
-- Eşit aralıklı etiket yazısında ince harfin (I) çevresi boşluk sanılır ("CEK IRDEGI"): telefon kelimelerin konumunu da gönderir, satırdaki diğer boşlukların yarısından dar bir boşluk birleştirilir.
-- Ağırlık başlık-değer eşleşmesiyle bulunamazsa: etikette NET/AĞIRLIK/KG geçiyorsa tek üç ondalıklı sayı ("0,488") ağırlıktır.
-- Fişten okumadan sonra **"Okunan yazıyı paylaş"**: telefonun fotoğraftan okuduğu ham yazı paylaşılabilir (yanlış okumayı bildirmek için).
-
-### Fiş görüntüsü
-
-- Fotoğraftan okunan fişin küçültülmüş kopyası işlemle birlikte saklanır: uzun kenar en çok 2000 piksel, gri tonlu JPEG (kalite 60), çoğunlukla 100-300 KB. Yazı okunaklı kalır.
-- Görüntü **uygulamanın veritabanında** (`receipt_photos` tablosu, SQLCipher ile şifreli) durur; telefonun galerisine ya da dosyalarına yazılmaz. Kamera fotoğrafının aslı uygulamanın geçici klasöründe kalır, kaydedilmez.
-- Küçültme cihazda: Android'de `AkceOcr.compress` (EXIF yönü düzeltilir), web denemesinde tuval. Okuma ile aynı anda yapılır.
-- Formda "Fiş görüntüsü işlemle birlikte saklanacak" satırı; dokununca tam ekran açılır, − / + ya da dokunarak 3 kata kadar büyütülür, iki yönde kaydırılır. Kaydetmeden "Görüntüyü saklama" denebilir.
-- Kayıtlı işlemi açınca "Fiş görüntüsü" satırı; görüntü yalnızca o an veritabanından okunur (işlem listesi görüntüleri belleğe almaz). "Fiş görüntüsünü sil" yalnızca görüntüyü siler, işlem kalır. İşlem silinince görüntü de silinir (`ON DELETE CASCADE`).
-- Listede fişli işlemin adının yanında küçük fiş simgesi.
-- Şifreli yedeğe görüntüler de girer; eski yedeklerde tablo yoksa boş sayılır.
-- Türkçe harf basamayan etiketlerde ("CEKIRDEGI", "KIYMA") ünlü uyumuna göre i/ı seçilir: "Cekirdegi", "Kıyma".
-- Tarih: "TARİH" satırı öncelikli; gelecekteki, 2 yıldan eski ve geçersiz tarih alınmaz. İşyeri: üstteki ilk anlamlı satır (adres, vergi no, telefon atlanır; "A.Ş., LTD, TİC." kesilir); POS slibinde banka adı atlanıp "ÜYE İŞYERİ" alınır.
-- Kategori: önce aynı nota daha önce verdiğin kategori, yoksa kelimeler (MOTORİN → Akaryakıt, ECZANE → Sağlık, MİGROS/BİM/A101 → Market…).
-- İzin: yalnızca kamera, yalnızca "Fotoğraf çek"e basınca istenir. Galeri, Android'in fotoğraf seçicisiyle izinsiz açılır. Mikrofon izni engelli. Android 9 ve altında kamera açılmazsa galeriden seçmek önerilir.
-- Web'de ve iOS'ta şimdilik yok (simge görünmez). Geliştirmede web'de denemek için `globalThis.__akceOcrFake` sahte satırları kullanılır.
+- Fiş fotoğrafından okuma ve karekodla ekleme kaldırıldı (1.0.14). Önceden kaydedilmiş fiş görüntüleri silinmez: işlemi açınca "Fiş görüntüsü" satırı görünür, listede küçük fiş simgesi durur, şifreli yedeğe girer. Veritabanında `receipt_photos` tablosu, `seller_id` ve `doc_id` sütunları duruyor (şema değişmedi).
 
 ### Akçe Premium (`src/lib/premium.ts`, `src/state/premium.tsx`, `src/app/premium.tsx`, `modules/akce-billing/`)
 
 - **Tek abonelik, iki plan:** Google Play'de `akce_premium` ürünü, `aylik` ve `yillik` temel planları; ücretsiz deneme `deneme-7-gun` teklifi. Fiyat, deneme ve para birimi Google Play'den okunur; Play Console kurulumu `docs/06-premium-kurulum.md`'de.
 - **Yerel modül `modules/akce-billing`** (Android, Google Play Faturalandırma Kitaplığı 9): ürünleri listeler, satın alma penceresini açar, satın alımı onaylar (3 gün içinde onaylanmazsa Google iade eder) ve etkin aboneliği sorar. Uygulamanın sunucusu yok; durum her açılışta ve uygulamaya her dönüşte Google Play'den sorulur.
-- **Ücretsiz sınır:** fiş fotoğrafı ayda 10 kez okunur (yazı çıktıysa sayılır; sayaç ayarlar tablosunda `ocrUsage`, ay değişince sıfırlanır). Karekod sınırsız. Sınır yalnızca Premium satın alınabilirken uygulanır: Google Play ya da fiyatlar yoksa kimse engellenmez.
 - **Premium ekranı:** planlar (yıllık önce, "%… tasarruf" ve aylık karşılığı), deneme varsa "7 gün ücretsiz dene", altında Google Play kurallarına göre açık koşullar (fiyat, dönem, otomatik yenileme, iptal). "Satın alımları geri yükle" ve Premium üyelere "Aboneliği yönet" (Google Play abonelikler sayfası).
 - **Web'de denemek için:** geliştirmede `globalThis.__akceBillingFake` ile sahte Google Play verilebilir (`src/billing/billing.ts`).
 
@@ -155,7 +116,7 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 
 ### Ekran görüntüsünü engelle
 
-- Ayarlar → Güvenlik (yalnızca Android). Açıkken Akçe'de ekran görüntüsü ve ekran kaydı alınamaz, son uygulamalar listesinde içerik boş görünür (`FLAG_SECURE`, `AkceOcr.setSecure`). Varsayılan kapalı. Kilit açılıp ayarlar yüklenince uygulanır.
+- Ayarlar → Güvenlik (yalnızca Android). Açıkken Akçe'de ekran görüntüsü ve ekran kaydı alınamaz, son uygulamalar listesinde içerik boş görünür (`FLAG_SECURE`, `AkceScreen.setSecure`, yerel modül `modules/akce-screen`). Varsayılan kapalı. Kilit açılıp ayarlar yüklenince uygulanır.
 
 ### Tutarları gizle
 
@@ -220,5 +181,4 @@ cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
 
 ## Henüz olmayanlar
 
-- iOS'ta fiş fotoğrafından okuma (Vision). Karekod okuma iOS'ta çalışacak şekilde yazıldı ama denenmedi.
 - Hazır kategorileri gizleme.

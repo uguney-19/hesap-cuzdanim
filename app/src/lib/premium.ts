@@ -6,9 +6,6 @@ import { formatTL } from './money.ts';
  */
 export const PREMIUM_PRODUCT = 'akce_premium';
 
-/** Ücretsiz kullanımda ayda okunabilecek fiş fotoğrafı (karekod sınırsız). */
-export const FREE_OCR_PER_MONTH = 10;
-
 /** Google Play abonelik yönetimi (iptal, ödeme yöntemi). */
 export function manageUrl(packageName: string, productId = PREMIUM_PRODUCT): string {
   return `https://play.google.com/store/account/subscriptions?sku=${encodeURIComponent(productId)}&package=${encodeURIComponent(packageName)}`;
@@ -193,25 +190,4 @@ export function billingErrorText(code: number): string | null {
     default:
       return 'Satın alma tamamlanamadı. Tekrar dene.';
   }
-}
-
-/** Fiş okuma sayacı ayarlarda "YYYY-MM:sayı" olarak; ay değişince sıfırlanır. */
-export function ocrUsed(stored: string | null, today: string): number {
-  if (!stored) return 0;
-  const [month, n] = stored.split(':');
-  const count = Number(n);
-  return month === today.slice(0, 7) && Number.isInteger(count) && count > 0 ? count : 0;
-}
-
-export function ocrUsageAfterScan(stored: string | null, today: string): string {
-  return `${today.slice(0, 7)}:${ocrUsed(stored, today) + 1}`;
-}
-
-/** Bu ay kalan ücretsiz fiş okuma. */
-export function ocrLeft(used: number): number {
-  return Math.max(0, FREE_OCR_PER_MONTH - used);
-}
-
-export function ocrLeftText(left: number): string {
-  return left > 0 ? `Bu ay ${left} ücretsiz fiş okuma hakkın kaldı.` : 'Bu ayki ücretsiz fiş okuma hakkın bitti.';
 }

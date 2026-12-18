@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { AppState as RNAppState } from 'react-native';
 
 import { deleteAccount, insertAccount, listAccounts, updateAccount, type Account, type AccountEdit } from '@/storage/accounts';
-import { deleteReceiptPhoto, getReceiptPhoto, saveReceiptPhoto } from '@/storage/receipt-photos';
+import { deleteReceiptPhoto, getReceiptPhoto } from '@/storage/receipt-photos';
 import { deleteTransaction, insertTransaction, listTransactions, updateTransaction, type Transaction } from '@/storage/transactions';
 import { authenticateBiometric, biometricAvailable } from '@/storage/biometric';
 import { listBudgets, replaceBudgets, type Budget } from '@/storage/budgets';
@@ -17,11 +17,10 @@ import { cancelAll as cancelAllNotifications, notifyNow, syncReminders } from '@
 import { DB_VERSION, openDb, wipeDb } from '@/storage/db';
 import { dumpDb, restoreDb } from '@/storage/backup';
 import type { BackupPayload } from '@/lib/backup';
-import type { ReceiptPhoto } from '@/ocr/ocr';
-import { setSecureWindow } from '@/ocr/secure-window';
+import type { ReceiptPhoto } from '@/storage/receipt-photos';
+import { setSecureWindow } from '@/native/secure-window';
 import { snoozeDate } from '@/lib/backup-reminder';
 import { clearPin, getBiometricPref, hasPin, resetFailures, savePin, setBiometricPref, verifyPin, type VerifyResult } from '@/storage/pin';
-import { ocrUsageAfterScan } from '@/lib/premium';
 import { DEFAULT_SETTINGS, loadMeta, loadSettings, saveMeta, saveSetting, type Settings } from '@/storage/settings';
 
 export type { Account, AccountType } from '@/storage/accounts';
@@ -54,10 +53,9 @@ type Ctx = {
   deleteAccount: (id: string) => Promise<void>;
   /**
    * `repeatMonthly`: aynı gün her ay tekrarlanacak bir kural da açar (bu işlem ilk tekrar sayılır).
-   * `photo`: fişin küçültülmüş görüntüsü, işlemle birlikte veritabanına yazılır.
    */
-  addTransaction: (t: Omit<Transaction, 'id' | 'createdAt'>, opts?: { repeatMonthly?: boolean; photo?: ReceiptPhoto | null }) => Promise<void>;
-  /** İşlemin fiş görüntüsü (yoksa null). */
+  addTransaction: (t: Omit<Transaction, 'id' | 'createdAt'>, opts?: { repeatMonthly?: boolean }) => Promise<void>;
+  /** İşlemin eski sürümlerde saklanan fiş görüntüsü (yoksa null). */
   receiptPhoto: (txId: string) => Promise<ReceiptPhoto | null>;
   removeReceiptPhoto: (txId: string) => Promise<void>;
   updateRecurring: (r: RecurringRule) => Promise<void>;
@@ -93,9 +91,6 @@ type Ctx = {
   /** Yedek hatırlatması "Sonra" dendiyse bu tarihe (YYYY-AA-GG) kadar susar. */
   backupSnoozeUntil: string | null;
   snoozeBackup: () => Promise<void>;
-  /** Bu ayki fiş fotoğrafı okuma sayacı ("YYYY-AA:sayı"); ücretsiz kullanımın aylık sınırı için. */
-  ocrUsage: string | null;
-  countOcrScan: () => Promise<void>;
   /** Kullanıcının eklediği kategoriler (gizlenenler dahil). Ekranlarda `useCategories()` ile. */
   customCategories: Category[];
   addCategory: (c: { kind: EntryKind; label: string; icon: string }) => Promise<Category | null>;
@@ -124,7 +119,6 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [biometricSupported, setBiometricSupported] = useState(false);
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
   const [backupSnoozeUntil, setBackupSnoozeUntil] = useState<string | null>(null);
-  const [ocrUsage, setOcrUsage] = useState<string | null>(null);
   const [customCategories, setCustomCategories] = useState<Category[]>([]);
   useEffect(() => setCategoryRegistry(customCategories), [customCategories]);
   // Ekran görüntüsü engeli: ayar veritabanından yüklenince (kilit açılınca) uygulanır.
@@ -211,7 +205,6 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setSettings(await loadSettings(db));
     setLastBackupAt(await loadMeta(db, 'lastBackupAt'));
     setBackupSnoozeUntil(await loadMeta(db, 'backupSnoozeUntil'));
-    setOcrUsage(await loadMeta(db, 'ocrUsage'));
     setCustomCategories(await listCategories(db));
   }, [db]);
 
@@ -266,12 +259,6 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     addTransaction: async (tx, opts) => {
       if (!db) return;
       const saved = await insertTransaction(db, tx);
-      if (opts?.photo) {
-        // Görüntü yazılamazsa (çok büyük, bozuk) işlem yine kayıtlı kalır.
-        await saveReceiptPhoto(db, saved.id, opts.photo)
-          .then(() => (saved.hasPhoto = true))
-          .catch((e) => console.warn('[Akçe] fiş görüntüsü kaydedilemedi', e));
-      }
       setTransactions((prev) => [saved, ...prev]);
       // Bütçe eşiği (%80 ya da limit) bu işlemle geçildiyse bir kez haber ver.
       if (settings.notifyBudget && budgets.length > 0 && tx.kind === 'gider') {
@@ -366,7 +353,6 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       setBiometric(false);
       setLastBackupAt(null);
       setBackupSnoozeUntil(null);
-      setOcrUsage(null);
       setCustomCategories([]);
       // Yeni, boş ve yeni anahtarla şifreli veritabanı.
       const opened = await openDb();
@@ -390,13 +376,6 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       const until = snoozeDate(localDate());
       await saveMeta(db, 'backupSnoozeUntil', until);
       setBackupSnoozeUntil(until);
-    },
-    ocrUsage,
-    countOcrScan: async () => {
-      if (!db) return;
-      const next = ocrUsageAfterScan(await loadMeta(db, 'ocrUsage'), localDate());
-      await saveMeta(db, 'ocrUsage', next);
-      setOcrUsage(next);
     },
     customCategories,
     addCategory: async (c) => {

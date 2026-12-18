@@ -58,12 +58,8 @@ Teklifi etkinleştir. Google, denemeyi yalnızca uygun kişilere gösterir; daha
 | | Ücretsiz | Premium |
 |---|---|---|
 | İşlemler, hesaplar, kart ve taksit, bütçe, raporlar, şifreli yedek | ✓ | ✓ |
-| Fatura karekodu okuma | Sınırsız | Sınırsız |
-| Fiş fotoğrafı okuma | Ayda 10 | Sınırsız |
 | Yakında: Drive'a otomatik yedek, ana ekran aracı, gelişmiş raporlar, yatırım takibi | | ✓ |
 
-Ücretsiz sınır yalnızca Premium satın alınabilir olduğunda uygulanır. Google Play yoksa ya da fiyatlar
-alınamıyorsa (internet yok, ürün henüz yayında değil) kullanıcı engellenmez.
 
 ## Bilmen gerekenler
 

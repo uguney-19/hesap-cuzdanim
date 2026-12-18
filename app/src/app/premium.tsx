@@ -7,13 +7,12 @@ import { RequireUnlocked } from '@/components/guards';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { AppText, Button } from '@/components/ui';
 import { Colors, Fonts, Radius } from '@/constants/theme';
-import { buyLabel, FREE_OCR_PER_MONTH, perMonthText, perText, planTerms, savingPercent, type Plan } from '@/lib/premium';
+import { buyLabel, perMonthText, perText, planTerms, savingPercent, type Plan } from '@/lib/premium';
 import { usePremium } from '@/state/premium';
 
 const CHECK = 'M5 12.5l4.5 4.5L19 7.5';
 
 const FEATURES = [
-  { title: 'Sınırsız fiş okuma', sub: `Ücretsiz sürümde ayda ${FREE_OCR_PER_MONTH} fiş fotoğrafı okunur. Fatura karekodu herkese sınırsız.` },
   { title: 'Akçe’nin gelişmesine destek', sub: 'Reklam yok, verilerin satılmaz. Uygulama abonelerle ayakta durur.' },
 ];
 

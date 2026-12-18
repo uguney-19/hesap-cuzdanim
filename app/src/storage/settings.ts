@@ -52,7 +52,7 @@ export async function saveSetting<K extends keyof Settings>(db: SQLiteDatabase, 
 }
 
 /** Açık/kapalı olmayan küçük kayıtlar (son yedek zamanı gibi); aynı tabloda. */
-export type MetaKey = 'lastBackupAt' | 'backupSnoozeUntil' | 'ocrUsage';
+export type MetaKey = 'lastBackupAt' | 'backupSnoozeUntil';
 
 export async function loadMeta(db: SQLiteDatabase, key: MetaKey): Promise<string | null> {
   return (await db.getFirstAsync<{ value: string }>('SELECT value FROM settings WHERE key = ?', key))?.value ?? null;

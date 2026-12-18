@@ -1,14 +1,12 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { MonthCalendar } from '@/components/month-calendar';
 import { AppText, Button, Toggle } from '@/components/ui';
-import { QrScanner } from '@/components/qr-scanner';
 import { ReceiptPhotoThumb, ReceiptPhotoViewer } from '@/components/receipt-photo-viewer';
-import { useReceiptScan, type ScanGuess, type ScanResult, type ScanSource } from '@/hooks/use-receipt-scan';
 import { useCategories } from '@/hooks/use-categories';
 import { Colors, Fonts, Radius } from '@/constants/theme';
 import { overdueInstallments } from '@/lib/card';
@@ -28,10 +26,8 @@ import {
   type TxKind,
 } from '@/lib/ledger';
 import { useMoney } from '@/hooks/use-money';
-import { ocrAvailable, type ReceiptPhoto } from '@/ocr/ocr';
-import { ocrLeft, ocrLeftText, ocrUsed } from '@/lib/premium';
+import type { ReceiptPhoto } from '@/storage/receipt-photos';
 import { useAppState, type Account, type Transaction } from '@/state/app-state';
-import { usePremium } from '@/state/premium';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', 'sil'];
 const INSTALLMENT_OPTIONS = [1, 2, 3, 4, 5, 6, 9, 12, 18, 24];
@@ -41,13 +37,10 @@ const KINDS: { id: TxKind; label: string }[] = [
   { id: 'transfer', label: 'Transfer' },
 ];
 
-/** Canlı karekod okuma: telefonda her zaman (expo-camera); web'de yalnızca geliştirmede (sahte karekodla). */
-const QR_LIVE = Platform.OS !== 'web' || __DEV__;
-
 /** Web'de tarayıcının odak halkası yerine kendi kenarlığımız. */
 const noWebOutline = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null;
 
-type Panel = 'tuslar' | 'tarih' | 'not' | 'taksit' | 'fis';
+type Panel = 'tuslar' | 'tarih' | 'not' | 'taksit';
 
 /**
  * Hızlı giriş ve düzenleme (docs/03): önce tutar, sonra kategori, sonra kaydet.
@@ -64,13 +57,9 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
     addTransaction,
     updateTransaction,
     deleteTransaction,
-    allowLeave,
     receiptPhoto,
     removeReceiptPhoto,
-    ocrUsage,
-    countOcrScan,
   } = useAppState();
-  const premium = usePremium();
   const today = localDate();
   const tDefaults = transferDefaults(transactions, accounts);
   const valid = (id?: string | null) => (id && accounts.some((a) => a.id === id) ? id : undefined);
@@ -105,20 +94,10 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
   const [panel, setPanel] = useState<Panel>('tuslar');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [saving, setSaving] = useState(false);
-  const { scanPhoto, fromQr, busy: scanning } = useReceiptScan();
-  const [scanError, setScanError] = useState<string | null>(null);
-  const [scanNote, setScanNote] = useState<string | null>(null);
-  // Fotoğraftan okunan ham yazı: yanlış okuma olursa kullanıcı paylaşıp bildirebilsin.
-  const [scanRaw, setScanRaw] = useState<string | null>(null);
-  const [qrOpen, setQrOpen] = useState(false);
-  // Fişin küçültülmüş görüntüsü: yeni işlemde kaydedilince veritabanına yazılır; düzenlemede kayıtlı olan gösterilir.
-  const [photo, setPhoto] = useState<ReceiptPhoto | null>(null);
+  // Eski sürümlerde fişle birlikte saklanan görüntü: düzenlemede gösterilir, silinebilir.
   const [hasSavedPhoto, setHasSavedPhoto] = useState(!!editing?.hasPhoto);
   const [savedPhoto, setSavedPhoto] = useState<ReceiptPhoto | null>(null);
   const [viewer, setViewer] = useState(false);
-  // Karekoddan gelen satıcı ve belge kimliği kayda yazılır (aynı fatura iki kez eklenmesin, işyeri hatırlansın).
-  const [scanMeta, setScanMeta] = useState<{ sellerId: string | null; docId: string | null } | null>(null);
-  const [dupe, setDupe] = useState<{ guess: ScanGuess; prev: Transaction } | null>(null);
   const { width } = useWindowDimensions();
   const catWidth = Math.floor((Math.min(width, 520) - 40 - 16) / 3);
 
@@ -148,85 +127,11 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
     kurus > 0 &&
     (transfer ? !!fromId && !!toId && fromId !== toId : category !== null && accountId !== null);
 
-  // Fiş ve fatura karekodu: yalnızca yeni giderde. Okunan alanlar doldurulur, kullanıcı kontrol edip kaydeder.
-  const canScan = (ocrAvailable || QR_LIVE) && !editing && kind === 'gider';
-  // Ücretsiz kullanımda ayda belli sayıda fiş fotoğrafı; Premium satın alınamıyorsa (Play yok, internet yok) sınır yok.
-  const ocrLimited = premium.canSell && !premium.isPremium;
-  const ocrRemaining = ocrLeft(ocrUsed(ocrUsage, today));
-  const applyGuess = (g: ScanGuess) => {
-    setDupe(null);
-    const k: EntryKind = g.refund ? 'gelir' : 'gider';
-    const cats = categoriesOf(k).map((c) => c.id);
-    if (g.refund) {
-      setKind('gelir');
-      if (!accountPicked) setAccountId(lastUsedAccountId(transactions, accounts, 'gelir'));
-    }
-    setAmount(kurusToAmountText(g.amountKurus));
-    if (g.date) setDate(g.date);
-    if (g.note) setNote(g.note);
-    const catOk = !!g.category && cats.includes(g.category);
-    if (catOk) {
-      setCategory(g.category);
-      setShowAll(!recentCategories(transactions, k, cats, 6).includes(g.category!));
-    }
-    setScanMeta(g.from === 'karekod' ? { sellerId: g.sellerId, docId: g.docId } : null);
-    const found = [g.date && 'tarih', g.note && 'açıklama', catOk && 'kategori'].filter(Boolean);
-    const list = `tutar${found.length ? `, ${found.join(', ')}` : ''}`;
-    setScanNote(
-      g.from === 'karekod'
-        ? `${g.docLabel === 'adisyon' ? 'Adisyon' : 'Fatura'} karekodundan okundu: ${list}.${g.refund ? ' İade: gelir olarak eklenecek.' : ''}${g.note ? '' : ' İşyeri adı karekodda yok, not olarak yazabilirsin.'}`
-        : g.unsure
-          ? 'Tutardan emin değilim. Kaydetmeden önce kontrol et.'
-          : `Fişten okundu: ${list}. Kaydetmeden önce kontrol et.`,
-    );
-    setPanel('tuslar');
-  };
-  /** Okuma sonucunu uygular; aynı fatura daha önce eklendiyse önce sorar. Hata mesajını döner. */
-  const handleResult = (r: ScanResult): string | null => {
-    if (!r) return null;
-    if (!r.ok) return r.message;
-    const prev = r.guess.docId ? transactions.find((t) => t.docId === r.guess.docId) : undefined;
-    if (prev) {
-      setDupe({ guess: r.guess, prev });
-      setPanel('fis');
-      return null;
-    }
-    applyGuess(r.guess);
-    return null;
-  };
-  const readPhoto = async (source: ScanSource) => {
-    setScanError(null);
-    setDupe(null);
-    const r = await scanPhoto(source);
-    // Yazı okunduysa hak kullanılmış sayılır (vazgeçme, izin ya da boş fotoğraf sayılmaz).
-    if (r?.raw) void countOcrScan();
-    if (r) {
-      setScanRaw(r.raw || null);
-      setPhoto(r.photo ?? null);
-    }
-    setScanError(handleResult(r));
-  };
-  const shareRaw = () => {
-    if (!scanRaw) return;
-    allowLeave();
-    void Share.share({ message: `Akçe fiş okuma\n\n${scanRaw}` });
-  };
-  const onQrRead = (raw: string): string | null => {
-    const r = fromQr(raw);
-    if (!r?.ok) return r?.message ?? null;
-    setQrOpen(false);
-    setScanError(null);
-    setScanRaw(null);
-    setPhoto(null);
-    return handleResult(r);
-  };
-
   const switchKind = (k: TxKind) => {
     if (k === kind) return;
     setKind(k);
     setCategory(null);
     setShowAll(false);
-    setScanNote(null);
     if (k !== 'transfer' && !accountPicked) setAccountId(lastUsedAccountId(transactions, accounts, k));
   };
 
@@ -243,10 +148,9 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
       date,
       installments: effInstallments,
       paidInstallments: transfer ? 0 : paidInstallments,
-      ...(editing ? {} : { sellerId: transfer ? null : (scanMeta?.sellerId ?? null), docId: transfer ? null : (scanMeta?.docId ?? null) }),
     };
     if (editing) await updateTransaction({ ...editing, ...data, hasPhoto: hasSavedPhoto });
-    else await addTransaction(data, { repeatMonthly: canRepeat && repeat, photo: transfer ? null : photo });
+    else await addTransaction(data, { repeatMonthly: canRepeat && repeat });
     router.back();
   };
 
@@ -256,11 +160,10 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
   };
   const dropPhoto = async () => {
     setViewer(false);
-    if (editing) {
-      await removeReceiptPhoto(editing.id);
-      setHasSavedPhoto(false);
-      setSavedPhoto(null);
-    } else setPhoto(null);
+    if (!editing) return;
+    await removeReceiptPhoto(editing.id);
+    setHasSavedPhoto(false);
+    setSavedPhoto(null);
   };
 
   const remove = async () => {
@@ -301,15 +204,6 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
             <Pressable accessibilityRole="button" accessibilityLabel="İşlemi sil" onPress={() => setConfirmDelete(true)} style={styles.iconBtn}>
               <LineIcon d={IconPaths.cop} size={21} color={Colors.expense} />
             </Pressable>
-          ) : canScan ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Fiş ya da karekod oku"
-              aria-expanded={panel === 'fis'}
-              onPress={() => { setScanError(null); setPanel(panel === 'fis' ? 'tuslar' : 'fis'); }}
-              style={[styles.iconBtn, panel === 'fis' && styles.iconBtnOn]}>
-              <LineIcon d={IconPaths.fis} size={21} color={panel === 'fis' ? Colors.onAccent : Colors.accent} />
-            </Pressable>
           ) : (
             <View style={styles.iconBtn} />
           )}
@@ -323,17 +217,6 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
             </AppText>
             <AppText style={styles.currency}>₺</AppText>
           </Pressable>
-          {scanNote && (
-            <AppText style={styles.perInstall} accessibilityLiveRegion="polite">{scanNote}</AppText>
-          )}
-          {!!scanNote && !!scanRaw && (
-            <Pressable accessibilityRole="button" onPress={shareRaw} style={styles.rawLink}>
-              <AppText style={styles.rawLinkText}>Okunan yazıyı paylaş</AppText>
-            </Pressable>
-          )}
-          {!editing && !!photo && !transfer && (
-            <ReceiptPhotoThumb photo={photo} label="Fiş görüntüsü işlemle birlikte saklanacak" onPress={openPhoto} />
-          )}
           {!!editing && hasSavedPhoto && <ReceiptPhotoThumb photo={savedPhoto} label="Fiş görüntüsü" onPress={openPhoto} />}
           {canRepeat && repeat && (
             <AppText style={styles.perInstall}>Her ayın {Number(date.slice(8, 10))}. günü otomatik eklenecek</AppText>
@@ -477,64 +360,6 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
             </AppText>
           </View>
         )}
-        {panel === 'fis' && canScan && (
-          <View style={styles.panel}>
-            <AppText variant="label">FİŞ YA DA FATURA</AppText>
-            {dupe ? (
-              <View style={styles.dupeBox} accessibilityLiveRegion="polite">
-                <AppText style={styles.paidTitle}>Bu fatura zaten eklenmiş</AppText>
-                <AppText style={styles.paidSub}>
-                  {dayLabel(dupe.prev.date, today)} · {formatTL(dupe.prev.amountKurus / 100)}
-                  {dupe.prev.note ? ` · ${dupe.prev.note}` : ''}
-                </AppText>
-                <View style={styles.scanRow}>
-                  <Button kind="ghost" title="Vazgeç" onPress={() => { setDupe(null); setPanel('tuslar'); }} style={{ flex: 1 }} />
-                  <Button kind="outline" title="Yine de ekle" onPress={() => applyGuess(dupe.guess)} style={{ flex: 1 }} />
-                </View>
-              </View>
-            ) : scanning ? (
-              <AppText style={styles.scanBusy} accessibilityLiveRegion="polite">Okunuyor…</AppText>
-            ) : (
-              <>
-                {QR_LIVE && <Button title="Karekod okut" onPress={() => { setScanError(null); setQrOpen(true); }} />}
-                {ocrAvailable && ocrLimited && ocrRemaining === 0 ? (
-                  <View style={styles.dupeBox} accessibilityLiveRegion="polite">
-                    <AppText style={styles.paidTitle}>{ocrLeftText(0)}</AppText>
-                    <AppText style={styles.paidSub}>
-                      Karekod okutmak sınırsız. Premium ile fiş fotoğrafı da sınırsız okunur; hak her ayın başında yenilenir.
-                    </AppText>
-                    <Button title="Premium'a bak" onPress={() => router.push('/premium')} />
-                  </View>
-                ) : ocrAvailable ? (
-                  <>
-                    <View style={styles.scanRow}>
-                      <Button kind="outline" title="Fotoğraf çek" onPress={() => readPhoto('kamera')} style={{ flex: 1 }} />
-                      <Button kind="outline" title="Galeriden seç" onPress={() => readPhoto('galeri')} style={{ flex: 1 }} />
-                    </View>
-                    {ocrLimited && (
-                      <Pressable accessibilityRole="link" onPress={() => router.push('/premium')} style={styles.rawLink}>
-                        <AppText style={styles.ocrLeft}>
-                          {ocrLeftText(ocrRemaining)} <AppText style={styles.rawLinkText}>Premium’da sınırsız</AppText>
-                        </AppText>
-                      </Pressable>
-                    )}
-                  </>
-                ) : null}
-              </>
-            )}
-            {scanError && !dupe && (
-              <AppText style={styles.scanError} accessibilityLiveRegion="polite">{scanError}</AppText>
-            )}
-            {!!scanError && !dupe && !!scanRaw && (
-              <Pressable accessibilityRole="button" onPress={shareRaw} style={styles.rawLink}>
-                <AppText style={styles.rawLinkText}>Okunan yazıyı paylaş</AppText>
-              </Pressable>
-            )}
-            <AppText variant="secondary" style={{ fontSize: 13 }}>
-              e-Arşiv, e-Fatura ve e-Adisyon karekodunda tutar ve tarih kesindir. Fiş fotoğrafında tutar, tarih ve işyeri tahmin edilir; kaydetmeden önce kontrol et. Hiçbir şey telefondan çıkmaz.
-            </AppText>
-          </View>
-        )}
         {panel === 'not' && (
           <View style={styles.panel}>
             <TextInput
@@ -571,12 +396,11 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
       </KeyboardAvoidingView>
       <ReceiptPhotoViewer
         visible={viewer}
-        photo={editing ? savedPhoto : photo}
+        photo={savedPhoto}
         onClose={() => setViewer(false)}
         onDelete={dropPhoto}
-        deleteLabel={editing ? 'Fiş görüntüsünü sil' : 'Görüntüyü saklama'}
+        deleteLabel="Fiş görüntüsünü sil"
       />
-      {canScan && QR_LIVE && <QrScanner visible={qrOpen} onClose={() => setQrOpen(false)} onRead={onQrRead} beforePermission={allowLeave} />}
     </SafeAreaView>
   );
 }
@@ -616,14 +440,6 @@ const styles = StyleSheet.create({
   center: { justifyContent: 'center', padding: 24, gap: 8 },
   header: { height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8 },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  iconBtnOn: { borderRadius: 22, backgroundColor: Colors.accent },
-  scanRow: { flexDirection: 'row', gap: 10 },
-  rawLink: { alignSelf: 'center', paddingVertical: 6, paddingHorizontal: 10, marginTop: -6 },
-  rawLinkText: { fontSize: 13, color: Colors.accent, textDecorationLine: 'underline' },
-  ocrLeft: { fontSize: 13, color: Colors.textSecondary, textAlign: 'center' },
-  dupeBox: { gap: 8, padding: 14, borderRadius: Radius.card, backgroundColor: Colors.surface1 },
-  scanBusy: { textAlign: 'center', paddingVertical: 14, color: Colors.textSecondary },
-  scanError: { fontSize: 14, color: Colors.expense },
   segment: { flexDirection: 'row', padding: 4, borderRadius: Radius.button, backgroundColor: Colors.surface1, gap: 2 },
   segItem: { height: 36, paddingHorizontal: 16, borderRadius: Radius.chip, alignItems: 'center', justifyContent: 'center' },
   segOn: { backgroundColor: Colors.surface2 },

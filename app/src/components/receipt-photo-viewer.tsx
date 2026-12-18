@@ -5,7 +5,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { AppText, Button } from '@/components/ui';
 import { Colors, Fonts, Radius } from '@/constants/theme';
-import type { ReceiptPhoto } from '@/ocr/ocr';
+import type { ReceiptPhoto } from '@/storage/receipt-photos';
 
 const ZOOMS = [1, 2, 3];
 

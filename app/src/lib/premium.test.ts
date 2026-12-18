@@ -6,10 +6,6 @@ import {
   buyLabel,
   choosePlans,
   manageUrl,
-  ocrLeft,
-  ocrLeftText,
-  ocrUsageAfterScan,
-  ocrUsed,
   perMonthText,
   periodText,
   perText,
@@ -92,19 +88,6 @@ test('abonelik durumu ve onay bekleyenler', () => {
   assert.equal(premiumStatus([p(2, false), p(1, true)]), 'var');
   assert.equal(premiumStatus([p(1, true, ['baska'])]), 'yok');
   assert.deepEqual(toAcknowledge([p(1, false), p(1, true), p(2, false)]), ['tok-1-false']);
-});
-
-test('fiş okuma hakkı: ay değişince sıfırlanır', () => {
-  assert.equal(ocrUsed(null, '2026-12-17'), 0);
-  assert.equal(ocrUsed('2026-12:4', '2026-12-17'), 4);
-  assert.equal(ocrUsed('2026-11:9', '2026-12-01'), 0);
-  assert.equal(ocrUsed('2026-12:bozuk', '2026-12-17'), 0);
-  assert.equal(ocrUsageAfterScan('2026-12:4', '2026-12-17'), '2026-12:5');
-  assert.equal(ocrUsageAfterScan('2026-11:9', '2026-12-01'), '2026-12:1');
-  assert.equal(ocrLeft(3), 7);
-  assert.equal(ocrLeft(12), 0);
-  assert.equal(ocrLeftText(1), 'Bu ay 1 ücretsiz fiş okuma hakkın kaldı.');
-  assert.equal(ocrLeftText(0), 'Bu ayki ücretsiz fiş okuma hakkın bitti.');
 });
 
 test('hata metinleri ve abonelik yönetimi bağlantısı', () => {
