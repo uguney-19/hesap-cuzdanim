@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Glow } from '@/components/charts';
 import { PIN_LENGTH, PinDots, PinPad } from '@/components/pin-pad';
 import { AppText, Button, Toggle } from '@/components/ui';
 import { Colors, Fonts } from '@/constants/theme';
@@ -48,6 +49,7 @@ export default function Kilit() {
 
   return (
     <SafeAreaView style={styles.root}>
+      <Glow x="50%" y="12%" r="70%" opacity={0.2} />
       <View style={styles.progress}>
         <View style={[styles.bar, styles.barOn]} />
         <View style={styles.bar} />

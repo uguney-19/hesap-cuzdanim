@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Glow } from '@/components/charts';
 import { LineIcon } from '@/components/line-icon';
 import { PIN_LENGTH, PinDots, PinPad } from '@/components/pin-pad';
 import { AppText } from '@/components/ui';
@@ -73,6 +74,7 @@ export default function KilitAc() {
 
   return (
     <SafeAreaView style={styles.root}>
+      <Glow x="50%" y="12%" r="70%" opacity={0.2} />
       <View style={styles.intro}>
         <Image source={require('@/assets/images/illustrations/07-kilit.png')} style={styles.image} contentFit="contain" />
         <AppText variant="heading" accessibilityRole="header">Akçe kilitli</AppText>

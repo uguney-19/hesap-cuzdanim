@@ -4,7 +4,8 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { AppText } from '@/components/ui';
 import { useCategories } from '@/hooks/use-categories';
-import { Colors, Fonts } from '@/constants/theme';
+import { categoryColor } from '@/constants/categories';
+import { alpha, Colors, Fonts } from '@/constants/theme';
 import { useMoney } from '@/hooks/use-money';
 import { signedFor } from '@/lib/ledger';
 import type { Account, Transaction } from '@/state/app-state';
@@ -19,6 +20,7 @@ export function TxRow({ tx, accounts, forAccountId, onPress }: { tx: Transaction
   const name = (id: string | null) => accounts.find((a) => a.id === id)?.name ?? 'Silinmiş hesap';
   const transfer = tx.kind === 'transfer';
   const c = transfer ? { label: 'Transfer', icon: IconPaths.transfer } : categoryById(tx.category);
+  const hue = categoryColor(transfer ? 'transfer' : tx.category);
   const amount = formatTL(tx.amountKurus / 100);
   const where = transfer ? `${name(tx.accountId)} → ${name(tx.toAccountId)}` : forAccountId ? null : name(tx.accountId);
 
@@ -37,8 +39,8 @@ export function TxRow({ tx, accounts, forAccountId, onPress }: { tx: Transaction
       accessibilityLabel={`${tx.note || c.label}, ${kindWord} ${sign === '−' ? 'eksi ' : ''}${amount}${where ? ', ' + where : ''}${tx.hasPhoto ? ', fiş görüntüsü var' : ''}`}
       accessibilityHint={onPress ? 'Düzenlemek için dokun' : undefined}
       style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}>
-      <View style={styles.icon}>
-        <LineIcon d={c.icon} color={Colors.accent} />
+      <View style={[styles.icon, { backgroundColor: alpha(hue, 0.14) }]}>
+        <LineIcon d={c.icon} color={hue} />
       </View>
       <View style={{ flex: 1 }}>
         <View style={styles.titleRow}>
@@ -64,7 +66,7 @@ export function EmptyState({ image, title, text }: { image: number; title: strin
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
-  icon: { width: 38, height: 38, borderRadius: 12, backgroundColor: Colors.surface2, alignItems: 'center', justifyContent: 'center' },
+  icon: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   title: { fontFamily: Fonts.semibold, fontSize: 15, flexShrink: 1 },
   sub: { fontSize: 12, lineHeight: 16, color: Colors.textSecondary },

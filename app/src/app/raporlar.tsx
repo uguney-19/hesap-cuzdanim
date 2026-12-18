@@ -7,8 +7,10 @@ import { RequireUnlocked } from '@/components/guards';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { EmptyState } from '@/components/tx-row';
 import { AppText } from '@/components/ui';
+import { YearView } from '@/components/year-view';
+import { categoryColor } from '@/constants/categories';
 import { useCategories } from '@/hooks/use-categories';
-import { Colors, Fonts, Radius } from '@/constants/theme';
+import { alpha, Colors, Fonts, Radius } from '@/constants/theme';
 import { installmentLoad } from '@/lib/card';
 import { localDate, monthKey, monthLabel, monthName, shiftMonth } from '@/lib/ledger';
 import { useMoney } from '@/hooks/use-money';
@@ -38,8 +40,8 @@ export default function RaporlarScreen() {
 
 /**
  * Raporlar (docs/03): 6 aylık gider trendi, seçili ayın kategori dağılımı, gelir-gider dengesi.
- * Her kartın altında tek cümlelik içgörü. Grafikler tek renkli: kategori kimliği renkle değil,
- * ikon ve adla taşınır (15 kategoriye ayırt edilebilir 15 renk yok).
+ * Her kartın altında tek cümlelik içgörü. Kategoriler kendi renginde; ama kimlik renkle değil,
+ * ikon ve adla taşınır (renk yalnızca yardımcı).
  */
 function Reports() {
   const { categoryById } = useCategories();
@@ -207,8 +209,8 @@ function Reports() {
                           style={styles.catRow}
                           accessible
                           accessibilityLabel={`${c.label}: ${tl(s.kurus)}, yüzde ${Math.round(s.share * 100)}`}>
-                          <View style={styles.icon}>
-                            <LineIcon d={c.icon} size={18} color={Colors.accent} />
+                          <View style={[styles.icon, { backgroundColor: alpha(categoryColor(s.category), 0.14) }]}>
+                            <LineIcon d={c.icon} size={18} color={categoryColor(s.category)} />
                           </View>
                           <View style={{ flex: 1, gap: 6 }}>
                             <View style={styles.catTop}>
@@ -220,7 +222,7 @@ function Reports() {
                             </View>
                             <View style={styles.track}>
                               {/* En büyük kategori dolu çizgi; ötekiler ona göre. */}
-                              <View style={[styles.fill, { width: `${(s.share / top) * 100}%` }]} />
+                              <View style={[styles.fill, { width: `${(s.share / top) * 100}%`, backgroundColor: categoryColor(s.category) }]} />
                             </View>
                           </View>
                         </View>
@@ -254,6 +256,8 @@ function Reports() {
             </View>
           </>
         )}
+
+        <YearView />
 
         {upcomingInstallments > 0 && (
           <Pressable

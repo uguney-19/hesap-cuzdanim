@@ -23,6 +23,15 @@ export const Fonts = {
   extrabold: 'Manrope_800ExtraBold',
 } as const;
 
+/** #RRGGBB → rgba; parlama ve yarı saydam zeminler için. */
+export function alpha(hex: string, a: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+}
+
+/** Altın degradesi: açık → koyu (düğmeler, vurgular). */
+export const Gold = { light: '#F3DDA6', mid: '#D6B676', deep: '#9C7A3C' } as const;
+
 export const Radius = { card: 20, button: 14, chip: 11 } as const;
 
 /** En küçük dokunma alanı (docs/04, erişilebilirlik). */

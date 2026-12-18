@@ -35,6 +35,45 @@ export const CATEGORIES: Category[] = [
   { id: 'diger-gelir', label: 'Diğer', kind: 'gelir', icon: 'M6.5 12h.01M12 12h.01M17.5 12h.01' },
 ];
 
+/**
+ * Kategori renkleri: koyu zeminde okunan, birbirinden ayrılan mücevher tonları. Renk tek başına anlam taşımaz;
+ * ikon ve ad her zaman yanında (docs/04).
+ */
+const CATEGORY_COLORS: Record<string, string> = {
+  market: '#7FC8A9',
+  restoran: '#F2A65A',
+  ulasim: '#6EA8FE',
+  akaryakit: '#F08A75',
+  faturalar: '#E9C46A',
+  kira: '#B39DDB',
+  saglik: '#F48FB1',
+  egitim: '#4DD0E1',
+  giyim: '#CE93D8',
+  teknoloji: '#90A4F8',
+  eglence: '#FF8A65',
+  abonelik: '#A78BFA',
+  seyahat: '#4FC3F7',
+  hediye: '#F06292',
+  'diger-gider': '#9AA3B2',
+  maas: '#4CC38A',
+  'ek-gelir': '#81C784',
+  'kira-geliri': '#AED581',
+  iade: '#80CBC4',
+  'diger-gelir': '#9AA3B2',
+  transfer: '#6EA8FE',
+};
+
+const EXTRA_COLORS = ['#7FC8A9', '#F2A65A', '#90A4F8', '#F48FB1', '#4DD0E1', '#E9C46A', '#CE93D8', '#FF8A65', '#80CBC4', '#B39DDB'];
+
+/** Kullanıcı kategorilerine kimliğinden türetilen, her açılışta aynı renk. */
+export function categoryColor(id: string): string {
+  const c = CATEGORY_COLORS[id];
+  if (c) return c;
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  return EXTRA_COLORS[h % EXTRA_COLORS.length];
+}
+
 const DOTS = 'M6.5 12h.01M12 12h.01M17.5 12h.01';
 
 export type CategoryIndex = {

@@ -58,7 +58,12 @@ Teklifi etkinleştir. Google, denemeyi yalnızca uygun kişilere gösterir; daha
 | | Ücretsiz | Premium |
 |---|---|---|
 | İşlemler, hesaplar, kart ve taksit, bütçe, raporlar, şifreli yedek | ✓ | ✓ |
-| Yakında: Drive'a otomatik yedek, ana ekran aracı, gelişmiş raporlar, yatırım takibi | | ✓ |
+| Yıl özeti (Aralık ve Ocak'ta ana sayfada) | ✓ | ✓ |
+| Raporlar → Son 12 ay: net durum seyri, ay ay gelir-gider, birikim oranı | Soluk önizleme | ✓ |
+| Yakında: Drive'a otomatik yedek, ana ekran aracı, yatırım takibi | | ✓ |
+
+Google Play yoksa ya da fiyatlar alınamıyorsa (internet yok, ürün henüz yayında değil) Son 12 ay herkese açık
+görünür; kimse ödeyemeyeceği bir şey için engellenmez.
 
 
 ## Bilmen gerekenler

@@ -2,9 +2,14 @@ import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AreaLine, Donut, Glow, Gradient, SplitBar } from '@/components/charts';
+import { CountUp, PressScale, Rise } from '@/components/motion';
 import { EmptyState, TxRow } from '@/components/tx-row';
 import { AppText } from '@/components/ui';
-import { Colors, Fonts, Radius } from '@/constants/theme';
+import { categoryColor } from '@/constants/categories';
+import { alpha, Colors, Fonts, Gold, Radius } from '@/constants/theme';
+import { historyStart, reviewYearFor, worthHistory } from '@/lib/insights';
+import { categoryBreakdown } from '@/lib/report';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { useCategories } from '@/hooks/use-categories';
 import { nextDate } from '@/lib/recurring';
@@ -18,11 +23,20 @@ import { backupReminder, backupReminderText } from '@/lib/backup-reminder';
 const BUDGET_COLOR: Record<BudgetState, string> = { rahat: Colors.accent, yaklasti: Colors.warning, asti: Colors.expense };
 const openBudget = () => router.push({ pathname: '/planla', params: { gorunum: 'butce', t: String(Date.now()) } });
 
+const SHORT = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+const DAYS = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+
+function greeting(d = new Date()) {
+  const h = d.getHours();
+  return h < 5 ? 'İyi geceler' : h < 11 ? 'Günaydın' : h < 17 ? 'İyi günler' : h < 22 ? 'İyi akşamlar' : 'İyi geceler';
+}
+
 const whenText = (days: number) => (days === 0 ? 'Bugün' : days === 1 ? 'Yarın' : `${days} gün sonra`);
 
 export default function AnaSayfa() {
   const { categoryById } = useCategories();
-  const { formatTL, tl } = useMoney();
+  const { formatTL, tl, hidden } = useMoney();
   const { accounts, transactions, recurring, budgets, encrypted, settings, setHideAmounts, lastBackupAt, backupSnoozeUntil, snoozeBackup } = useAppState();
   const month = monthKey(localDate());
   const totals = monthTotals(transactions, month);
@@ -46,6 +60,20 @@ export default function AnaSayfa() {
     .filter((x) => x.date && daysBetween(today, x.date) <= 7)
     .sort((a, b) => a.date.localeCompare(b.date));
 
+  // Net durumun seyri: kayıtların başladığı aydan (en çok 6 ay) bugüne. Tek ay varsa çizgi çizilmez.
+  const start = historyStart(transactions);
+  const span = start ? Math.min(6, monthsBetween(start, month) + 1) : 0;
+  const history = span >= 2 ? worthHistory(accounts, transactions, month, span, today) : [];
+  const nowKurus = showNet ? w.netKurus : w.assetsKurus;
+  const prevKurus = history.length >= 2 ? history[history.length - 2].kurus : null;
+  const delta = showNet && prevKurus !== null ? w.netKurus - prevKurus : null;
+
+  const shares = categoryBreakdown(transactions, month, 5);
+  const spentTotal = shares.reduce((s, x) => s + x.kurus, 0);
+  const reviewYear = reviewYearFor(today, transactions);
+  const now = new Date();
+  let i = 0;
+
   const budget = budgets.length > 0 ? summarize(budgets, transactions, month, today) : null;
   const backupDue = backupReminder(today, transactions.length, lastBackupAt, backupSnoozeUntil);
 
@@ -53,7 +81,10 @@ export default function AnaSayfa() {
     <SafeAreaView style={styles.root} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.header}>
-          <AppText variant="heading" accessibilityRole="header">Ana Sayfa</AppText>
+          <View style={{ gap: 2 }}>
+            <AppText style={styles.date}>{`${now.getDate()} ${AYLAR[now.getMonth()]}, ${DAYS[now.getDay()]}`}</AppText>
+            <AppText variant="heading" accessibilityRole="header">{greeting(now)}</AppText>
+          </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Ayarlar" onPress={() => router.push('/ayarlar')} style={styles.headerBtn}>
             <LineIcon d={IconPaths.ayar} size={22} color={Colors.textSecondary} strokeWidth={1.6} />
           </Pressable>
@@ -64,48 +95,155 @@ export default function AnaSayfa() {
           </View>
         )}
 
-        <View style={styles.card}>
-          <View style={styles.netHead}>
-            <AppText variant="label">{showNet ? 'NET DURUM' : 'ELDEKİ PARA'}</AppText>
-            <Pressable
-              accessibilityRole="switch"
-              aria-checked={settings.hideAmounts}
-              accessibilityLabel="Tutarları gizle"
-              onPress={() => setHideAmounts(!settings.hideAmounts)}
-              hitSlop={10}
-              style={styles.eye}>
-              <LineIcon d={settings.hideAmounts ? IconPaths.gozKapali : IconPaths.goz} size={20} color={Colors.textSecondary} />
-            </Pressable>
+        <Rise i={i++}>
+          <View style={styles.hero}>
+            <Glow x="100%" y="0%" r="95%" opacity={0.3} />
+            <Glow color={Colors.info} x="0%" y="100%" r="70%" opacity={0.07} />
+            <View style={styles.netHead}>
+              <AppText variant="label" style={{ color: alpha(Gold.light, 0.9) }}>{showNet ? 'NET DURUM' : 'ELDEKİ PARA'}</AppText>
+              <Pressable
+                accessibilityRole="switch"
+                aria-checked={settings.hideAmounts}
+                accessibilityLabel="Tutarları gizle"
+                onPress={() => setHideAmounts(!settings.hideAmounts)}
+                hitSlop={10}
+                style={styles.eye}>
+                <LineIcon d={settings.hideAmounts ? IconPaths.gozKapali : IconPaths.goz} size={20} color={Colors.textSecondary} />
+              </Pressable>
+            </View>
+            <CountUp
+              value={nowKurus}
+              format={(k) => formatTL(Math.round(k) / 100)}
+              animate={!hidden}
+              variant="amount"
+              style={styles.heroAmount}
+              adjustsFontSizeToFit
+              numberOfLines={1}
+            />
+            <View style={styles.heroMeta}>
+              {delta !== null && delta !== 0 && (
+                <View style={[styles.pill, { backgroundColor: alpha(delta > 0 ? Colors.income : Colors.expense, 0.14) }]}>
+                  <LineIcon d={delta > 0 ? IconPaths.artis : IconPaths.azalis} size={13} color={delta > 0 ? Colors.income : Colors.expense} strokeWidth={2.2} />
+                  <AppText style={[styles.pillText, { color: delta > 0 ? Colors.income : Colors.expense }]}>
+                    {`${delta > 0 ? '+' : '−'}${tl(Math.abs(delta))} bu ay`}
+                  </AppText>
+                </View>
+              )}
+              <AppText style={styles.cardSub} numberOfLines={1}>
+                {accounts.length === 0
+                  ? 'Henüz hesap eklenmedi'
+                  : showNet
+                    ? `${accounts.length} hesap · ${w.cardDebtKurus > 0 ? 'kart borçları düşülmüş' : 'kart borcu yok'}`
+                    : `Kart borcu ayrıca ${tl(w.cardDebtKurus)}`}
+              </AppText>
+            </View>
+            {history.length >= 2 && (
+              <View style={{ marginTop: 14 }}>
+                <AreaLine values={history.map((p) => p.kurus)} labels={history.map((p) => SHORT[Number(p.month.slice(5)) - 1])} />
+              </View>
+            )}
           </View>
-          <AppText variant="amount" adjustsFontSizeToFit numberOfLines={1}>{formatTL((showNet ? w.netKurus : w.assetsKurus) / 100)}</AppText>
-          <AppText style={styles.cardSub}>
-            {accounts.length === 0
-              ? 'Henüz hesap eklenmedi'
-              : showNet
-                ? `${accounts.length} hesap · ${w.cardDebtKurus > 0 ? 'kart borçları düşülmüş' : 'kart borcu yok'}`
-                : `Banka, nakit, altın · kart borcu ayrıca ${tl(w.cardDebtKurus)}`}
-          </AppText>
-        </View>
+        </Rise>
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${monthName(month)} gideri ${formatTL(totals.gider / 100)}, geliri ${formatTL(totals.gelir / 100)}. Raporları aç`}
-          onPress={() => router.push('/raporlar')}
-          style={({ pressed }) => [styles.month, pressed && { opacity: 0.7 }]}>
-          <View style={styles.monthCell}>
-            <AppText style={styles.monthLabel}>{monthName(month)} gideri</AppText>
-            <AppText style={styles.monthValue}>{formatTL(totals.gider / 100)}</AppText>
-          </View>
-          <View style={[styles.monthCell, styles.monthDivider]}>
-            <AppText style={styles.monthLabel}>{monthName(month)} geliri</AppText>
-            <AppText style={[styles.monthValue, { color: Colors.income }]}>+{formatTL(totals.gelir / 100)}</AppText>
-          </View>
-          <View style={styles.monthMore}>
-            <AppText style={styles.monthMoreText}>Raporlar</AppText>
-            <LineIcon d={IconPaths.sag} size={14} color={Colors.accent} />
-          </View>
-        </Pressable>
+        {reviewYear !== null && (
+          <Rise i={i++}>
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel={`${reviewYear} yılının özeti hazır. Aç`}
+              onPress={() => router.push('/yil-ozeti')}
+              style={styles.review}>
+              <Gradient from="#2B2112" to="#121826" />
+              <Glow x="90%" y="10%" r="80%" opacity={0.35} />
+              <View style={styles.reviewIcon}>
+                <LineIcon d={IconPaths.parilti} size={22} color={Gold.light} strokeWidth={1.6} />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <AppText style={styles.reviewTitle}>{`${reviewYear} özetin hazır`}</AppText>
+                <AppText style={styles.reviewSub}>Bir yılda kazandığın, biriktirdiğin, en çok harcadığın yer.</AppText>
+              </View>
+              <LineIcon d={IconPaths.sag} size={18} color={Gold.light} />
+            </PressScale>
+          </Rise>
+        )}
 
+        <Rise i={i++}>
+          <PressScale
+            accessibilityRole="button"
+            accessibilityLabel={`${monthName(month)} gideri ${formatTL(totals.gider / 100)}, geliri ${formatTL(totals.gelir / 100)}. Raporları aç`}
+            onPress={() => router.push('/raporlar')}
+            style={styles.month}>
+            <View style={styles.monthTop}>
+              <AppText variant="label">{monthName(month).toLocaleUpperCase('tr-TR')}</AppText>
+              <View style={styles.monthMore}>
+                <AppText style={styles.monthMoreText}>Raporlar</AppText>
+                <LineIcon d={IconPaths.sag} size={14} color={Colors.accent} />
+              </View>
+            </View>
+            <View style={styles.monthRow}>
+              <View style={styles.monthCell}>
+                <View style={styles.legendRow}>
+                  <View style={[styles.dot, { backgroundColor: Colors.income }]} />
+                  <AppText style={styles.monthLabel}>Gelir</AppText>
+                </View>
+                <AppText style={[styles.monthValue, { color: Colors.income }]} numberOfLines={1} adjustsFontSizeToFit>
+                  +{formatTL(totals.gelir / 100)}
+                </AppText>
+              </View>
+              <View style={styles.monthCell}>
+                <View style={styles.legendRow}>
+                  <View style={[styles.dot, { backgroundColor: Colors.expense }]} />
+                  <AppText style={styles.monthLabel}>Gider</AppText>
+                </View>
+                <AppText style={styles.monthValue} numberOfLines={1} adjustsFontSizeToFit>
+                  −{formatTL(totals.gider / 100)}
+                </AppText>
+              </View>
+            </View>
+            {totals.gelir + totals.gider > 0 && (
+              <SplitBar
+                height={8}
+                parts={[
+                  { value: totals.gelir, color: Colors.income },
+                  { value: totals.gider, color: Colors.expense },
+                ]}
+              />
+            )}
+          </PressScale>
+        </Rise>
+
+        {shares.length > 0 && (
+          <Rise i={i++}>
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel={`${monthName(month)} harcamaları: ${shares
+                .slice(0, 4)
+                .map((x) => `${categoryById(x.category).label} yüzde ${Math.round(x.share * 100)}`)
+                .join(', ')}. Raporları aç`}
+              onPress={() => router.push('/raporlar')}
+              style={styles.where}>
+              <Donut slices={shares.map((x) => ({ key: x.category, value: x.kurus, color: categoryColor(x.category) }))} size={124} thickness={13}>
+                <AppText style={styles.donutSmall}>gider</AppText>
+                <AppText style={styles.donutBig} numberOfLines={1} adjustsFontSizeToFit>
+                  {tl(Math.round(spentTotal / 100) * 100)}
+                </AppText>
+              </Donut>
+              <View style={{ flex: 1, gap: 9 }}>
+                <AppText variant="label">NEREYE GİTTİ?</AppText>
+                {shares.slice(0, 4).map((x) => (
+                  <View key={x.category} style={styles.legendRow}>
+                    <View style={[styles.dot, { backgroundColor: categoryColor(x.category) }]} />
+                    <AppText style={styles.legendText} numberOfLines={1}>
+                      {categoryById(x.category).label}
+                    </AppText>
+                    <AppText style={styles.legendPct}>%{Math.round(x.share * 100)}</AppText>
+                  </View>
+                ))}
+              </View>
+            </PressScale>
+          </Rise>
+        )}
+
+        <Rise i={i++}>
         {budget ? (
           <Pressable
             accessibilityRole="button"
@@ -140,6 +278,7 @@ export default function AnaSayfa() {
             </Pressable>
           )
         )}
+        </Rise>
 
         {backupDue && (
           <View style={styles.backupCard} accessibilityRole="summary">
@@ -169,7 +308,7 @@ export default function AnaSayfa() {
                     accessibilityRole="button"
                     onPress={() => router.push({ pathname: '/hesap/[id]', params: { id: card.id } })}
                     style={({ pressed }) => [styles.payRow, pressed && { opacity: 0.6 }]}>
-                    <View style={styles.payIcon}>
+                    <View style={[styles.payIcon, { backgroundColor: alpha(days <= 2 ? Colors.warning : Colors.accent, 0.14) }]}>
                       <LineIcon d={IconPaths.kart} color={days <= 2 ? Colors.warning : Colors.accent} />
                     </View>
                     <View style={{ flex: 1 }}>
@@ -190,8 +329,8 @@ export default function AnaSayfa() {
                     accessibilityRole="button"
                     onPress={() => router.push({ pathname: '/duzenli/[id]', params: { id: rule.id } })}
                     style={({ pressed }) => [styles.payRow, pressed && { opacity: 0.6 }]}>
-                    <View style={styles.payIcon}>
-                      <LineIcon d={c.icon} color={Colors.accent} />
+                    <View style={[styles.payIcon, { backgroundColor: alpha(categoryColor(rule.category), 0.14) }]}>
+                      <LineIcon d={c.icon} color={categoryColor(rule.category)} />
                     </View>
                     <View style={{ flex: 1 }}>
                       <AppText style={styles.payTitle}>{rule.note || c.label}</AppText>
@@ -235,7 +374,7 @@ export default function AnaSayfa() {
             text="Ortadaki + ile ilk harcamanı ya da gelirini ekle. Ay sonunda paranın nereye gittiğini burada görürsün."
           />
         ) : (
-          <View style={styles.section}>
+          <Rise i={i++} style={styles.section}>
             <View style={styles.sectionHead}>
               <AppText variant="label">SON İŞLEMLER</AppText>
               <Pressable accessibilityRole="link" onPress={() => router.navigate('/islemler')} hitSlop={12}>
@@ -247,7 +386,7 @@ export default function AnaSayfa() {
                 <TxRow key={t.id} tx={t} accounts={accounts} onPress={() => router.push({ pathname: '/islem/[id]', params: { id: t.id } })} />
               ))}
             </View>
-          </View>
+          </Rise>
         )}
       </ScrollView>
     </SafeAreaView>
@@ -256,7 +395,26 @@ export default function AnaSayfa() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.background },
-  content: { padding: 20, gap: 16 },
+  content: { padding: 20, paddingBottom: 32, gap: 16 },
+  date: { fontSize: 13, color: Colors.textSecondary, fontFamily: Fonts.semibold },
+  hero: { padding: 20, paddingBottom: 14, borderRadius: 26, backgroundColor: Colors.surface1, borderWidth: 1, borderColor: alpha(Gold.light, 0.22), overflow: 'hidden', gap: 4 },
+  heroAmount: { fontSize: 44, lineHeight: 52, letterSpacing: -1 },
+  heroMeta: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, height: 26, borderRadius: 13 },
+  pillText: { fontFamily: Fonts.bold, fontSize: 12, fontVariant: ['tabular-nums'] },
+  review: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, borderRadius: Radius.card, overflow: 'hidden', borderWidth: 1, borderColor: alpha(Gold.light, 0.35) },
+  reviewIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: alpha(Gold.light, 0.14), alignItems: 'center', justifyContent: 'center' },
+  reviewTitle: { fontFamily: Fonts.extrabold, fontSize: 17, color: Colors.text },
+  reviewSub: { fontSize: 13, lineHeight: 18, color: alpha('#F2EFE8', 0.75) },
+  monthTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  monthRow: { flexDirection: 'row', gap: 12 },
+  legendRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  where: { flexDirection: 'row', alignItems: 'center', gap: 18, padding: 16, borderRadius: Radius.card, backgroundColor: Colors.surface1 },
+  donutSmall: { fontSize: 11, color: Colors.textSecondary, fontFamily: Fonts.semibold },
+  donutBig: { fontFamily: Fonts.bold, fontSize: 15, maxWidth: 88, fontVariant: ['tabular-nums'] },
+  legendText: { flex: 1, fontSize: 14, fontFamily: Fonts.medium },
+  legendPct: { fontSize: 13, fontFamily: Fonts.bold, color: Colors.textSecondary, fontVariant: ['tabular-nums'] },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   headerBtn: { width: 44, height: 44, marginRight: -10, alignItems: 'center', justifyContent: 'center' },
   netHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginVertical: -10 },
@@ -265,19 +423,18 @@ const styles = StyleSheet.create({
   devNoteText: { fontSize: 12, lineHeight: 17, color: Colors.warning },
   card: { padding: 20, borderRadius: Radius.card, backgroundColor: Colors.surface1, borderWidth: 1, borderColor: Colors.line, gap: 6 },
   cardSub: { fontSize: 13, color: Colors.textSecondary },
-  month: { flexDirection: 'row', flexWrap: 'wrap', borderRadius: Radius.card, backgroundColor: Colors.surface1, paddingTop: 14 },
-  monthMore: { width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 12, minHeight: 40, borderTopWidth: 1, borderTopColor: Colors.line },
+  month: { borderRadius: Radius.card, backgroundColor: Colors.surface1, padding: 16, gap: 12 },
+  monthMore: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   monthMoreText: { fontFamily: Fonts.semibold, fontSize: 13, color: Colors.accent },
-  monthCell: { flex: 1, alignItems: 'center', gap: 4 },
-  monthDivider: { borderLeftWidth: 1, borderLeftColor: Colors.line },
-  monthLabel: { fontSize: 12, color: Colors.textSecondary },
-  monthValue: { fontFamily: Fonts.bold, fontSize: 16, fontVariant: ['tabular-nums'] },
+  monthCell: { flex: 1, gap: 4 },
+  monthLabel: { fontSize: 13, color: Colors.textSecondary },
+  monthValue: { fontFamily: Fonts.bold, fontSize: 20, lineHeight: 26, fontVariant: ['tabular-nums'] },
   cta: { alignItems: 'center', gap: 12, paddingVertical: 24 },
   ctaButton: { height: 48, paddingHorizontal: 22, borderRadius: Radius.button, borderWidth: 1, borderColor: Colors.accent, alignItems: 'center', justifyContent: 'center' },
   ctaText: { fontFamily: Fonts.bold, fontSize: 15, color: Colors.accent },
   section: { gap: 8 },
   payRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
-  payIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: Colors.surface2, alignItems: 'center', justifyContent: 'center' },
+  payIcon: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   payTitle: { fontFamily: Fonts.semibold, fontSize: 15 },
   best: { flexDirection: 'row', gap: 14, padding: 16, borderRadius: Radius.card, backgroundColor: Colors.surface1, borderWidth: 1, borderColor: Colors.accent },
   bestText: { fontSize: 15, lineHeight: 21 },
@@ -299,3 +456,10 @@ const styles = StyleSheet.create({
   backupLaterText: { fontFamily: Fonts.semibold, fontSize: 14, color: Colors.textSecondary },
   budgetPromptText: { fontFamily: Fonts.semibold, fontSize: 15, color: Colors.accent },
 });
+
+/** "2026-07" → "2026-12" arası ay sayısı (5). */
+function monthsBetween(a: string, b: string): number {
+  const [ay, am] = a.split('-').map(Number);
+  const [by, bm] = b.split('-').map(Number);
+  return (by - ay) * 12 + (bm - am);
+}

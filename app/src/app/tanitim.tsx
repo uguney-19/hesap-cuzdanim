@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Glow } from '@/components/charts';
 import { AppText, Button } from '@/components/ui';
 import { Colors, Fonts } from '@/constants/theme';
 
@@ -42,6 +43,7 @@ export default function Tanitim() {
 
   return (
     <SafeAreaView style={styles.root}>
+      <Glow x="50%" y="25%" r="75%" opacity={0.18} />
       <View style={styles.header}>
         <AppText style={styles.brand}>Akçe</AppText>
         {!last && <Button kind="ghost" title="Atla" onPress={() => router.replace('/kilit')} style={styles.skip} />}

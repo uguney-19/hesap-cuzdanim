@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Glow } from '@/components/charts';
 import { RequireUnlocked } from '@/components/guards';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { AppText, Button } from '@/components/ui';
@@ -13,10 +14,12 @@ import { usePremium } from '@/state/premium';
 const CHECK = 'M5 12.5l4.5 4.5L19 7.5';
 
 const FEATURES = [
+  { title: 'Son 12 ay raporu', sub: 'Net durumunun bir yıllık seyri, ay ay gelir ve gider, birikim oranın.' },
+  { title: 'Gelecek her Premium özelliği', sub: 'Aşağıdakiler geldikçe aboneliğine eklenir, fiyat değişmez.' },
   { title: 'Akçe’nin gelişmesine destek', sub: 'Reklam yok, verilerin satılmaz. Uygulama abonelerle ayakta durur.' },
 ];
 
-const COMING = ['Google Drive’a otomatik şifreli yedek', 'Ana ekran aracı (widget)', 'Gelişmiş raporlar', 'Altın, döviz ve fon takibi'];
+const COMING = ['Google Drive’a otomatik şifreli yedek', 'Ana ekran aracı (widget)', 'Altın, döviz ve fon takibi'];
 
 export default function PremiumScreen() {
   return (
@@ -55,6 +58,7 @@ function Premium() {
 
   return (
     <SafeAreaView style={styles.root}>
+      <Glow x="90%" y="0%" r="80%" opacity={0.22} />
       <ScrollView contentContainerStyle={styles.content}>
         <Pressable accessibilityRole="button" accessibilityLabel="Geri" onPress={() => router.back()} style={styles.back}>
           <LineIcon d={IconPaths.geri} size={22} color={Colors.text} strokeWidth={1.8} />

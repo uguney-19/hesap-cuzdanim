@@ -66,8 +66,27 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 
 - Gider bütçedeki gibi sayılır: taksit her ay kendi payı kadar. Ana sayfadaki "Aralık gideri" ise işlem tarihindeki tam tutardır; taksitli alışveriş olan ayda ikisi farklı çıkar.
 - Ortalama: içinde gider olan, bitmiş aylar (bu ay yarım olduğu için girmez), son 6 ay.
-- Kategori listesi en çok 6 satır; fazlası "Diğer"de toplanır. Tek renk: kategori ikon ve adıyla ayırt edilir.
+- Kategori listesi en çok 6 satır; fazlası "Diğer"de toplanır. Her kategorinin kendi rengi var (`categoryColor`, `src/constants/categories.ts`); kullanıcının eklediği kategoriye kimliğinden türetilen sabit bir renk verilir.
 - İçgörüler: ortalamaya göre fark; geçen aya göre en çok artan kategori (en az 100 TL), yoksa en büyük pay; gelirin yüzde kaçının harcandığı. Türkçe ekler (Market'te, Kafe'de, %30'u) kurala göre.
+
+### Görünüm (`src/components/charts.tsx`, `src/components/motion.tsx`)
+
+- Grafikler `react-native-svg` ile elde çizilir, ek kütüphane yok: yumuşak çizgi ve dolgulu alan (`AreaLine`), halka (`Donut`), çubuk (`Bars`), iki parçalı çubuk (`SplitBar`), ışık lekesi (`Glow`) ve geçiş (`Gradient`). SVG kimlikleri `useId` ile tekil (web'de aynı kimlik iki grafikte çakışmasın).
+- Hareket `react-native-reanimated` ile: kartlar sırayla aşağıdan gelir (`Rise`), basınca hafifçe küçülür (`PressScale`), ana tutar sayarak yerine oturur (`CountUp`). Telefonda "animasyonları azalt" açıksa hareket yapılmaz.
+- Ana sayfa: tarih ve günün saatine göre selam; net durum kartında bu ayki değişim ve son 6 ayın (veri başladığından beri) ay sonu net durum çizgisi; "Nereye gitti?" halkası (bu ayın en büyük 5 kategorisi).
+- Hesaplar: varlık ve kart borcu oranı; kredi kartları kart yüzü olarak (borç, kullanım çubuğu %80'i geçince kırmızı, kullanılabilir limit).
+- Alt çubuk yüzer; ortadaki altın "+" düğmesi işlem ekler.
+
+### Yılın özeti (`src/lib/insights.ts`, `src/app/yil-ozeti.tsx`)
+
+- Aralık ayında o yıl, Ocak ayında geçen yıl için ana sayfada "… özetin hazır" kartı çıkar; yılda en az 30 işlem gerekir. Ücretsiz.
+- Hikâye gibi sayfalar (sol üçte bir geri, sağ ileri): gelir, gider (hiç harcama yapılmayan gün sayısı), birikim oranı, en çok harcanan 5 kategori, aylar (en pahalı ay vurgulu), alışkanlık (en sık gidilen yer: aynı açıklama en az 3 kez; en büyük harcama), kapanışta yıl sonu net durumu. "Paylaş" tutar içermez: kayıt sayısı, birikim oranı, en çok harcanan kategori ve harcamasız gün sayısı.
+- Gider bütçedeki gibi sayılır (taksit her ay kendi payı kadar); en pahalı ve en tutumlu ay yalnızca bitmiş aylardan seçilir.
+
+### Son 12 ay (Premium, `src/components/year-view.tsx`)
+
+- Raporlar'da: 12 ayın ay sonu net durum çizgisi, ay ay gelir ve gider çubukları, yılın gelir, gider ve birikim oranı, en çok biriktirilen ay.
+- Premium değilse kart soluk ön izleme ve "Premium'a bak" düğmesiyle görünür. Google Play kullanılamıyorsa (web, yan yükleme) herkese açıktır.
 
 ### Bildirimler (`src/lib/reminders.ts`, `src/notify/`)
 
