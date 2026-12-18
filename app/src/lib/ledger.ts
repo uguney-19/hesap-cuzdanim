@@ -11,7 +11,22 @@ export type TxKind = EntryKind | 'transfer';
 
 export const TRANSFER_CATEGORY = 'transfer';
 
-export type LedgerAccount = { id: string; type: AccountType; openingKurus: number };
+export type LedgerAccount = {
+  id: string;
+  type: AccountType;
+  /** Altın/döviz hesabında: alış maliyeti (TL). Diğerlerinde açılış bakiyesi; kartta limit. */
+  openingKurus: number;
+  /** Yalnızca 'altin' türünde: izlenen varlık (bkz. assets.ts). Boşsa hesap TL ile tutulur. */
+  asset?: string | null;
+  /** Varlık hesabında açılıştaki miktar × 1000 (12 çeyrek → 12000, 2,5 gram → 2500). */
+  openingUnitsMilli?: number | null;
+};
+
+/** Varlık kodu → 1 birimin TL fiyatı. */
+export type PriceMap = Record<string, number>;
+
+/** Miktar (× 1000) ile birim fiyattan kuruş değer. */
+export const unitsValueKurus = (unitsMilli: number, priceTl: number) => Math.round((unitsMilli / 1000) * priceTl * 100);
 export type LedgerTx = {
   id: string;
   accountId: string;
@@ -29,6 +44,8 @@ export type LedgerTx = {
    * son ödeme günü geçmiş taksitler; her biri kendi son ödeme gününde ödenmiş sayılır. Boş = 0.
    */
   paidInstallments?: number;
+  /** Varlık hesabına dokunan işlemde el değiştiren miktar × 1000 (yön tutarın yönüyle aynı). */
+  unitsMilli?: number | null;
 };
 
 /** Ödenmiş sayılan taksitlerin toplamı. Kuruş artığı ilk taksitte (bkz. `postings`). */
@@ -63,16 +80,39 @@ export function signedFor(t: LedgerTx, accountId: string): number {
 
 export const touchesAccount = (t: LedgerTx, accountId: string) => t.accountId === accountId || t.toAccountId === accountId;
 
-export function balances(accounts: LedgerAccount[], txs: LedgerTx[]): Record<string, Balance> {
+/** Varlık hesabındaki güncel miktar (× 1000): açılış ± işlemlerdeki miktarlar. */
+export function unitsHeld(account: LedgerAccount, txs: LedgerTx[]): number {
+  let u = account.openingUnitsMilli ?? 0;
+  for (const t of txs) {
+    if (!t.unitsMilli) continue;
+    const s = signedFor(t, account.id);
+    if (s > 0) u += t.unitsMilli;
+    else if (s < 0) u -= t.unitsMilli;
+  }
+  return u;
+}
+
+/**
+ * Hesap bakiyeleri. `prices` verilirse altın/döviz hesabı miktar × güncel fiyatla değerlenir;
+ * fiyat yoksa (çevrimdışı, ilk açılış) TL defteri kullanılır: maliyet ± işlemler.
+ */
+export function balances(accounts: LedgerAccount[], txs: LedgerTx[], prices?: PriceMap | null): Record<string, Balance> {
   const flow: Record<string, number> = {};
+  const units: Record<string, number> = {};
   const add = (id: string, v: number) => (flow[id] = (flow[id] ?? 0) + v);
+  const addUnits = (id: string, v: number) => (units[id] = (units[id] ?? 0) + v);
   const cards = new Set(accounts.filter((a) => a.type === 'kart').map((a) => a.id));
   for (const t of txs) {
     if (t.kind === 'transfer') {
       add(t.accountId, -t.amountKurus);
       if (t.toAccountId) add(t.toAccountId, t.amountKurus);
+      if (t.unitsMilli && t.toAccountId !== t.accountId) {
+        addUnits(t.accountId, -t.unitsMilli);
+        if (t.toAccountId) addUnits(t.toAccountId, t.unitsMilli);
+      }
     } else {
       add(t.accountId, t.kind === 'gelir' ? t.amountKurus : -t.amountKurus);
+      if (t.unitsMilli) addUnits(t.accountId, t.kind === 'gelir' ? t.unitsMilli : -t.unitsMilli);
       // Uygulama dışında ödenmiş taksitler kart borcundan düşer (banka bakiyesi zaten güncel girildi).
       if (cards.has(t.accountId)) add(t.accountId, paidKurus(t));
     }
@@ -84,6 +124,8 @@ export function balances(accounts: LedgerAccount[], txs: LedgerTx[]): Record<str
       // Kartla harcama borcu artırır, karta gelen ödeme/iade azaltır. Açılış tutarı limittir.
       const debt = -f;
       out[a.id] = { kurus: debt, availableKurus: a.openingKurus - debt };
+    } else if (a.asset && prices?.[a.asset] != null) {
+      out[a.id] = { kurus: unitsValueKurus((a.openingUnitsMilli ?? 0) + (units[a.id] ?? 0), prices[a.asset]) };
     } else {
       out[a.id] = { kurus: a.openingKurus + f };
     }
@@ -92,8 +134,8 @@ export function balances(accounts: LedgerAccount[], txs: LedgerTx[]): Record<str
 }
 
 /** Varlıklar (banka, nakit, altın) ve kart borçları ayrı ayrı. */
-export function worth(accounts: LedgerAccount[], txs: LedgerTx[]): { assetsKurus: number; cardDebtKurus: number; netKurus: number } {
-  const b = balances(accounts, txs);
+export function worth(accounts: LedgerAccount[], txs: LedgerTx[], prices?: PriceMap | null): { assetsKurus: number; cardDebtKurus: number; netKurus: number } {
+  const b = balances(accounts, txs, prices);
   let assets = 0;
   let debt = 0;
   for (const a of accounts) {
@@ -104,8 +146,8 @@ export function worth(accounts: LedgerAccount[], txs: LedgerTx[]): { assetsKurus
 }
 
 /** Net durum: varlıklar − kart borçları. */
-export function netWorthKurus(accounts: LedgerAccount[], txs: LedgerTx[]): number {
-  const b = balances(accounts, txs);
+export function netWorthKurus(accounts: LedgerAccount[], txs: LedgerTx[], prices?: PriceMap | null): number {
+  const b = balances(accounts, txs, prices);
   return accounts.reduce((s, a) => s + (a.type === 'kart' ? -b[a.id].kurus : b[a.id].kurus), 0);
 }
 

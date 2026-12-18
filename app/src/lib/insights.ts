@@ -4,7 +4,7 @@
  */
 import { spentByCategory } from './budget.ts';
 import { postings } from './card.ts';
-import { netWorthKurus, shiftMonth, type LedgerAccount, type LedgerTx } from './ledger.ts';
+import { netWorthKurus, shiftMonth, type LedgerAccount, type LedgerTx, type PriceMap } from './ledger.ts';
 
 const lastDay = (month: string) => {
   const [y, m] = month.split('-').map(Number);
@@ -17,12 +17,13 @@ export type WorthPoint = { month: string; kurus: number };
  * Her ayın sonundaki net durum, en eski ay önce; içinde bulunulan ay için bugüne kadarki.
  * Gelecek tarihli kayıtlar (ileri tarihli işlem) o ay gelene kadar sayılmaz.
  */
-export function worthHistory(accounts: LedgerAccount[], txs: LedgerTx[], endMonth: string, n = 6, today?: string): WorthPoint[] {
+/** Altın/döviz geçmiş aylarda da bugünkü fiyatla değerlenir (geçmiş fiyat saklanmaz). */
+export function worthHistory(accounts: LedgerAccount[], txs: LedgerTx[], endMonth: string, n = 6, today?: string, prices?: PriceMap | null): WorthPoint[] {
   return Array.from({ length: n }, (_, i) => {
     const month = shiftMonth(endMonth, i - n + 1);
     let cut = lastDay(month);
     if (today && cut > today) cut = today;
-    return { month, kurus: netWorthKurus(accounts, txs.filter((t) => t.date <= cut)) };
+    return { month, kurus: netWorthKurus(accounts, txs.filter((t) => t.date <= cut), prices) };
   });
 }
 
@@ -69,7 +70,7 @@ const dayCount = (from: string, to: string) => Math.round((Date.parse(to) - Date
 /** Notu karşılaştırmak için: "MIGROS", "Migros " ve "migros" aynı yer (Türkçe I/ı farkı gözetilmez). */
 const placeKey = (s: string) => s.trim().toLocaleLowerCase('tr-TR').replace(/ı/g, 'i').replace(/\s+/g, ' ');
 
-export function yearReview(accounts: LedgerAccount[], txs: ReviewTx[], year: number, today: string): YearReview {
+export function yearReview(accounts: LedgerAccount[], txs: ReviewTx[], year: number, today: string, prices?: PriceMap | null): YearReview {
   const y = String(year);
   const inYear = txs.filter((t) => t.date.startsWith(y));
   const months = Array.from({ length: 12 }, (_, i) => {
@@ -121,8 +122,8 @@ export function yearReview(accounts: LedgerAccount[], txs: ReviewTx[], year: num
   const activeDays = new Set(inYear.map((t) => t.date)).size;
 
   const startCut = `${year - 1}-12-31`;
-  const worthStartKurus = netWorthKurus(accounts, txs.filter((t) => t.date <= startCut));
-  const worthEndKurus = netWorthKurus(accounts, txs.filter((t) => t.date <= end));
+  const worthStartKurus = netWorthKurus(accounts, txs.filter((t) => t.date <= startCut), prices);
+  const worthEndKurus = netWorthKurus(accounts, txs.filter((t) => t.date <= end), prices);
 
   return {
     year,

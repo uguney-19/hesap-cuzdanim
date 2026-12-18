@@ -8,11 +8,10 @@ import { deleteTransaction, insertTransaction, listTransactions, updateTransacti
 import { authenticateBiometric, biometricAvailable } from '@/storage/biometric';
 import { listBudgets, replaceBudgets, type Budget } from '@/storage/budgets';
 import { catchUpRecurring, deleteRecurring, insertRecurring, listRecurring, updateRecurring, type RecurringRule } from '@/storage/recurring';
-import { localDate, monthKey } from '@/lib/ledger';
+import { localDate, monthKey, type EntryKind, type PriceMap } from '@/lib/ledger';
 import { budgetAlerts, planReminders } from '@/lib/reminders';
 import { categoryById, setCategoryRegistry, type Category } from '@/constants/categories';
 import { deleteOrArchiveCategory, insertCategory, listCategories, updateCategory as saveCategory } from '@/storage/categories';
-import type { EntryKind } from '@/lib/ledger';
 import { cancelAll as cancelAllNotifications, notifyNow, syncReminders } from '@/notify/notify';
 import { DB_VERSION, openDb, wipeDb } from '@/storage/db';
 import { dumpDb, restoreDb } from '@/storage/backup';
@@ -21,6 +20,8 @@ import type { ReceiptPhoto } from '@/storage/receipt-photos';
 import { setSecureWindow } from '@/native/secure-window';
 import { snoozeDate } from '@/lib/backup-reminder';
 import { clearPin, getBiometricPref, hasPin, resetFailures, savePin, setBiometricPref, verifyPin, type VerifyResult } from '@/storage/pin';
+import { isStale, priceMap, readPriceCache, rollPrices, type PriceCache } from '@/lib/assets';
+import { fetchPrices } from '@/prices/fetch';
 import { DEFAULT_SETTINGS, loadMeta, loadSettings, saveMeta, saveSetting, type Settings } from '@/storage/settings';
 
 export type { Account, AccountType } from '@/storage/accounts';
@@ -101,6 +102,17 @@ type Ctx = {
   schemaVersion: number;
   /** Bu cihazdaki verileri yedektekiyle değiştirir (tek işlemde) ve yeniden yükler. PIN değişmez. */
   restoreBackup: (p: BackupPayload) => Promise<void>;
+  /** Altın/döviz: varlık kodu → 1 birimin TL fiyatı (önbellekten; yoksa boş). */
+  prices: PriceMap;
+  priceCache: PriceCache;
+  pricesLoading: boolean;
+  /** Son yenileme denemesi başarısızsa ileti (eski fiyatlar gösterilmeye devam eder). */
+  pricesError: string | null;
+  /**
+   * Fiyatlar 15 dakikadan eskiyse (ya da `force`) yeniler. Altın/döviz hesabı yoksa hiçbir istek yapılmaz;
+   * `codes`: henüz hesabı olmayan varlıklar da (hesap eklerken güncel değeri göstermek için).
+   */
+  refreshPrices: (opts?: { force?: boolean; codes?: string[] }) => Promise<void>;
 };
 
 const AppStateContext = createContext<Ctx | null>(null);
@@ -120,6 +132,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
   const [backupSnoozeUntil, setBackupSnoozeUntil] = useState<string | null>(null);
   const [customCategories, setCustomCategories] = useState<Category[]>([]);
+  const [priceCache, setPriceCache] = useState<PriceCache>({ raw: null, prev: null });
+  const [pricesLoading, setPricesLoading] = useState(false);
+  const [pricesError, setPricesError] = useState<string | null>(null);
+  const priceCacheRef = useRef(priceCache);
+  const priceBusy = useRef(false);
   useEffect(() => setCategoryRegistry(customCategories), [customCategories]);
   // Ekran görüntüsü engeli: ayar veritabanından yüklenince (kilit açılınca) uygulanır.
   useEffect(() => setSecureWindow(settings.blockScreenshots), [settings.blockScreenshots]);
@@ -206,7 +223,52 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setLastBackupAt(await loadMeta(db, 'lastBackupAt'));
     setBackupSnoozeUntil(await loadMeta(db, 'backupSnoozeUntil'));
     setCustomCategories(await listCategories(db));
+    const cache = readPriceCache(await loadMeta(db, 'prices'));
+    priceCacheRef.current = cache;
+    setPriceCache(cache);
   }, [db]);
+
+  // Altın/döviz fiyatları: yalnızca varlık hesabı varken ve önbellek eskiyse ağa çıkılır.
+  const assetKey = [...new Set(accounts.map((a) => a.asset).filter(Boolean))].sort().join(',');
+  const refreshPrices = useCallback(
+    async (opts?: { force?: boolean; codes?: string[] }) => {
+      const codes = [...new Set([...(assetKey ? assetKey.split(',') : []), ...(opts?.codes ?? [])])];
+      const force = opts?.force ?? false;
+      if (!db || priceBusy.current || codes.length === 0) return;
+      const cache = priceCacheRef.current;
+      const known = priceMap(cache.raw);
+      if (!force && !isStale(cache.raw, new Date()) && codes.every((c) => known[c] != null)) return;
+      priceBusy.current = true;
+      setPricesLoading(true);
+      try {
+        const fresh = await fetchPrices(codes);
+        if (fresh) {
+          const next = rollPrices(priceCacheRef.current, fresh);
+          priceCacheRef.current = next;
+          setPriceCache(next);
+          await saveMeta(db, 'prices', JSON.stringify(next));
+        }
+        setPricesError(null);
+      } catch (e) {
+        setPricesError(e instanceof Error ? e.message : String(e));
+      } finally {
+        priceBusy.current = false;
+        setPricesLoading(false);
+      }
+    },
+    [db, assetKey],
+  );
+  useEffect(() => {
+    if (status !== 'unlocked' || !assetKey) return;
+    const t = setTimeout(() => refreshPrices(), 400);
+    const sub = RNAppState.addEventListener('change', (next) => {
+      if (next === 'active') refreshPrices();
+    });
+    return () => {
+      clearTimeout(t);
+      sub.remove();
+    };
+  }, [status, assetKey, refreshPrices]);
 
   const value: Ctx = {
     status,
@@ -354,6 +416,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       setLastBackupAt(null);
       setBackupSnoozeUntil(null);
       setCustomCategories([]);
+      priceCacheRef.current = { raw: null, prev: null };
+      setPriceCache(priceCacheRef.current);
       // Yeni, boş ve yeni anahtarla şifreli veritabanı.
       const opened = await openDb();
       setDb(opened.db);
@@ -403,6 +467,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       await saveMeta(db, 'lastBackupAt', p.createdAt);
       await loadData();
     },
+    prices: priceMap(priceCache.raw),
+    priceCache,
+    pricesLoading,
+    pricesError,
+    refreshPrices,
   };
 
   return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;

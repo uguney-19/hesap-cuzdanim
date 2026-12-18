@@ -35,13 +35,13 @@ type Page = { key: string; tint: string; from: string; body: ReactNode };
  * ve tek cümle. Veriler cihazda hesaplanır; paylaşırken yalnızca özet cümleler gider.
  */
 function YearStory() {
-  const { accounts, transactions, allowLeave } = useAppState();
+  const { accounts, transactions, allowLeave, prices } = useAppState();
   const { categoryById } = useCategories();
   const { tl, hidden } = useMoney();
   const reduced = useReducedMotion();
   const today = localDate();
   const year = reviewYearFor(today, transactions) ?? Number(today.slice(0, 4));
-  const r = yearReview(accounts, transactions, year, today);
+  const r = yearReview(accounts, transactions, year, today, prices);
   const [p, setP] = useState(0);
 
   const pages = buildPages(r, { tl, label: (c) => categoryById(c).label, hidden });

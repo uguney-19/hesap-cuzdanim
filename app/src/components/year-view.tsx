@@ -22,7 +22,7 @@ const BAR_H = 96;
  * Google Play yoksa (web, mağaza dışı kurulum) kimse engellenmez.
  */
 export function YearView() {
-  const { accounts, transactions } = useAppState();
+  const { accounts, transactions, prices } = useAppState();
   const premium = usePremium();
   const { tl } = useMoney();
   const today = localDate();
@@ -31,7 +31,7 @@ export function YearView() {
 
   const months = Array.from({ length: 12 }, (_, i) => shiftMonth(current, i - 11));
   const rows = months.map((m) => ({ month: m, ...monthBalance(transactions, m) }));
-  const history = worthHistory(accounts, transactions, current, 12, today);
+  const history = worthHistory(accounts, transactions, current, 12, today, prices);
   const max = Math.max(1, ...rows.map((r) => Math.max(r.gelirKurus, r.giderKurus)));
   const income = rows.reduce((s, r) => s + r.gelirKurus, 0);
   const spent = rows.reduce((s, r) => s + r.giderKurus, 0);

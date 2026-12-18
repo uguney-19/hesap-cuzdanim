@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { IconPaths, LineIcon } from '@/components/line-icon';
@@ -9,6 +9,7 @@ import { AppText, Button, Toggle } from '@/components/ui';
 import { ReceiptPhotoThumb, ReceiptPhotoViewer } from '@/components/receipt-photo-viewer';
 import { useCategories } from '@/hooks/use-categories';
 import { Colors, Fonts, Radius } from '@/constants/theme';
+import { assetDef, formatUnits, parseUnits, unitsToText } from '@/lib/assets';
 import { installmentSplit, overdueInstallments } from '@/lib/card';
 import {
   amountTextToKurus,
@@ -22,6 +23,7 @@ import {
   shiftDay,
   transferDefaults,
   TRANSFER_CATEGORY,
+  unitsValueKurus,
   type EntryKind,
   type TxKind,
 } from '@/lib/ledger';
@@ -40,7 +42,7 @@ const KINDS: { id: TxKind; label: string }[] = [
 /** Web'de tarayıcının odak halkası yerine kendi kenarlığımız. */
 const noWebOutline = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null;
 
-type Panel = 'tuslar' | 'tarih' | 'not' | 'taksit';
+type Panel = 'tuslar' | 'tarih' | 'not' | 'taksit' | 'miktar';
 
 /**
  * Hızlı giriş ve düzenleme (docs/03): önce tutar, sonra kategori, sonra kaydet.
@@ -59,6 +61,7 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
     deleteTransaction,
     receiptPhoto,
     removeReceiptPhoto,
+    prices,
   } = useAppState();
   const today = localDate();
   const tDefaults = transferDefaults(transactions, accounts);
@@ -91,7 +94,10 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
   const [repeat, setRepeat] = useState(false);
   // Geçmiş tarihli kart harcaması: son ödeme günü geçmiş taksitler uygulama dışında ödenmiş sayılır (varsayılan açık).
   const [paidOn, setPaidOn] = useState(editing ? (editing.paidInstallments ?? 0) > 0 : true);
-  const [panel, setPanel] = useState<Panel>('tuslar');
+  const [unitsText, setUnitsText] = useState(editing?.unitsMilli ? unitsToText(editing.unitsMilli) : '');
+  // Al/Sat düğmesiyle açıldıysa önce miktar sorulur.
+  const presetAsset = [presetAccount, presetTo].some((id) => !!accounts.find((a) => a.id === id)?.asset);
+  const [panel, setPanel] = useState<Panel>(!editing && presetAsset ? 'miktar' : 'tuslar');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [saving, setSaving] = useState(false);
   // Eski sürümlerde fişle birlikte saklanan görüntü: düzenlemede gösterilir, silinebilir.
@@ -128,9 +134,17 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
   const paidInstallments = overdue === 0 || !paidOn ? 0 : sameShape && (editing!.paidInstallments ?? 0) > 0 ? editing!.paidInstallments! : overdue;
   // Tekrar: yalnızca yeni gider/gelirde (taksitli harcama tekrarlanmaz). Kurallar Planla'dan yönetilir.
   const canRepeat = !editing && kind !== 'transfer' && effInstallments === 1;
+  // Altın/döviz hesabına dokunan işlemde el değiştiren miktar da girilir (transferde varlık tarafı esas).
+  const byId = (id: string | null) => accounts.find((a) => a.id === id);
+  const assetAccount = transfer ? [byId(toId), byId(fromId)].find((a) => a?.asset) : byId(accountId)?.asset ? byId(accountId) : undefined;
+  const asset = assetDef(assetAccount?.asset);
+  const unitsMilli = asset ? parseUnits(unitsText, asset.decimals) : null;
+  const unitPrice = asset ? prices[asset.code] : undefined;
+  const suggestKurus = unitsMilli && unitPrice ? unitsValueKurus(unitsMilli, unitPrice) : null;
   const canSave =
     !saving &&
     kurus > 0 &&
+    (!asset || unitsMilli !== null) &&
     (transfer ? !!fromId && !!toId && fromId !== toId : category !== null && accountId !== null);
 
   const switchKind = (k: TxKind) => {
@@ -154,6 +168,7 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
       date,
       installments: effInstallments,
       paidInstallments: transfer ? 0 : paidInstallments,
+      unitsMilli: asset ? unitsMilli : null,
     };
     if (editing) await updateTransaction({ ...editing, ...data, hasPhoto: hasSavedPhoto });
     else await addTransaction(data, { repeatMonthly: canRepeat && repeat });
@@ -230,10 +245,24 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
           {effInstallments > 1 && kurus > 0 && (
             <AppText style={styles.perInstall}>{installmentPreview(kurus, effInstallments)}</AppText>
           )}
+          {asset && unitsMilli !== null && kurus > 0 && (
+            <AppText style={styles.perInstall}>
+              {formatUnits(unitsMilli, asset.code)} · birimi {formatTL(kurus / 100 / (unitsMilli / 1000))}
+            </AppText>
+          )}
 
           <View style={styles.metaRow}>
             <Chip icon={IconPaths.takvim} label={dayLabel(date, today)} on={panel === 'tarih'} onPress={() => setPanel(panel === 'tarih' ? 'tuslar' : 'tarih')} a11y="Tarih" />
             <Chip icon={IconPaths.kalem} label={note.trim() || 'Not ekle'} on={panel === 'not'} onPress={() => setPanel(panel === 'not' ? 'tuslar' : 'not')} a11y="Not" flex />
+            {asset && (
+              <Chip
+                icon={IconPaths.altin}
+                label={unitsMilli !== null ? formatUnits(unitsMilli, asset.code) : `Miktar (${asset.unit})`}
+                on={panel === 'miktar' || unitsMilli === null}
+                onPress={() => setPanel(panel === 'miktar' ? 'tuslar' : 'miktar')}
+                a11y="Miktar"
+              />
+            )}
             {canInstall && (
               <Chip icon={IconPaths.kart} label={installmentText(installments)} on={panel === 'taksit'} onPress={() => setPanel(panel === 'taksit' ? 'tuslar' : 'taksit')} a11y="Taksit" />
             )}
@@ -364,6 +393,46 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
             </AppText>
           </View>
         )}
+        {panel === 'miktar' && asset && (
+          <View style={styles.panel}>
+            <AppText variant="label" nativeID="miktarLabel">{`${asset.label.toLocaleUpperCase('tr-TR')} · MİKTAR`}</AppText>
+            <View style={styles.unitsBox}>
+              <TextInput
+                autoFocus
+                value={unitsText}
+                onChangeText={setUnitsText}
+                accessibilityLabelledBy="miktarLabel"
+                keyboardType={asset.decimals > 0 ? 'decimal-pad' : 'number-pad'}
+                placeholder="0"
+                placeholderTextColor={Colors.textSecondary}
+                returnKeyType="done"
+                onSubmitEditing={() => setPanel('tuslar')}
+                selectionColor={Colors.accent}
+                style={[styles.unitsInput, noWebOutline]}
+              />
+              <AppText style={styles.unitsSuffix}>{asset.unit}</AppText>
+            </View>
+            {unitsText !== '' && unitsMilli === null && (
+              <AppText style={{ fontSize: 13, color: Colors.expense }}>
+                {asset.decimals === 0 ? 'Adedi tam sayı olarak gir.' : `En çok ${asset.decimals} ondalıkla gir (örn. 2,5).`}
+              </AppText>
+            )}
+            {suggestKurus !== null && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setAmount(kurusToAmountText(suggestKurus));
+                  setPanel('tuslar');
+                }}
+                style={styles.suggest}>
+                <AppText style={styles.suggestText}>Güncel fiyatla {formatTL(suggestKurus / 100)} · tutara yaz</AppText>
+              </Pressable>
+            )}
+            <AppText variant="secondary" style={{ fontSize: 13 }}>
+              Tutar, ödediğin ya da eline geçen TL. Kâr/zarar bununla hesaplanır.
+            </AppText>
+          </View>
+        )}
         {panel === 'not' && (
           <View style={styles.panel}>
             <TextInput
@@ -391,7 +460,7 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
                 <AppText style={styles.deleteText}>Sil</AppText>
               </Pressable>
             </View>
-          ) : panel === 'not' ? (
+          ) : panel === 'not' || panel === 'miktar' ? (
             <Button title="Tamam" onPress={() => setPanel('tuslar')} />
           ) : (
             <Button title="Kaydet" disabled={!canSave} onPress={save} />
@@ -424,12 +493,27 @@ function Chip({ icon, label, on, onPress, a11y, flex }: { icon?: string; label: 
 }
 
 function AccountChips({ accounts, value, onChange }: { accounts: Account[]; value: string | null; onChange: (id: string) => void }) {
+  // Hazır seçili hesap (Al/Sat, borç öde) sağda kalsa da görünsün: ilk yerleşimde ona kaydırılır.
+  const scroll = useRef<ScrollViewInstance>(null);
+  const scrolled = useRef(false);
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} accessibilityRole="radiogroup">
+    <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} accessibilityRole="radiogroup">
       {accounts.map((a) => {
         const sel = a.id === value;
         return (
-          <Pressable key={a.id} accessibilityRole="radio" aria-checked={sel} onPress={() => onChange(a.id)} style={[styles.chip, sel && styles.chipOn]}>
+          <Pressable
+            key={a.id}
+            onLayout={
+              sel
+                ? (e) => {
+                    if (scrolled.current) return;
+                    scrolled.current = true;
+                    const x = e.nativeEvent.layout.x;
+                    if (x > 160) scroll.current?.scrollTo({ x: x - 40, animated: false });
+                  }
+                : undefined
+            }
+            accessibilityRole="radio" aria-checked={sel} onPress={() => onChange(a.id)} style={[styles.chip, sel && styles.chipOn]}>
             <LineIcon d={IconPaths[a.type]} size={15} color={sel ? Colors.onAccent : Colors.accent} />
             <AppText style={[styles.chipText, sel && { color: Colors.onAccent }]}>{a.name}</AppText>
           </Pressable>
@@ -479,6 +563,11 @@ const styles = StyleSheet.create({
   paidTitle: { fontFamily: Fonts.semibold, fontSize: 15 },
   paidSub: { fontSize: 12, lineHeight: 17, color: Colors.textSecondary },
   perInstall: { textAlign: 'center', marginTop: -8, fontSize: 14, color: Colors.textSecondary, fontVariant: ['tabular-nums'] },
+  unitsBox: { height: 54, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, borderRadius: Radius.button, backgroundColor: Colors.surface1, borderWidth: 1, borderColor: Colors.accent },
+  unitsInput: { flex: 1, minWidth: 0, height: 52, color: Colors.text, fontFamily: Fonts.bold, fontSize: 22, fontVariant: ['tabular-nums'] },
+  unitsSuffix: { fontFamily: Fonts.semibold, fontSize: 16, color: Colors.textSecondary },
+  suggest: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: Radius.button, borderWidth: 1, borderColor: Colors.line, backgroundColor: Colors.surface1 },
+  suggestText: { fontFamily: Fonts.semibold, fontSize: 14, color: Colors.accent },
   noteInput: { height: 50, paddingHorizontal: 14, borderRadius: Radius.button, backgroundColor: Colors.surface1, borderWidth: 1, borderColor: Colors.accent, color: Colors.text, fontFamily: Fonts.regular, fontSize: 16 },
   footer: { paddingHorizontal: 20, paddingTop: 6, paddingBottom: 8 },
   confirm: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 52 },

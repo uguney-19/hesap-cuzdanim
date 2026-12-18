@@ -1,12 +1,15 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { AppText, Button } from '@/components/ui';
 import { Colors, Fonts, Radius } from '@/constants/theme';
+import { ASSETS, assetDef, parseUnits, unitsToText } from '@/lib/assets';
+import { unitsValueKurus } from '@/lib/ledger';
 import { formatPlain, parseTL } from '@/lib/money';
+import { useMoney } from '@/hooks/use-money';
 import { requestPermission } from '@/notify/notify';
 import { useAppState, type Account, type AccountType } from '@/state/app-state';
 
@@ -35,8 +38,12 @@ const amountText = (kurus: number) => formatPlain(kurus / 100);
  * `edit`: ad ve açılış tutarı/limit değişir; tür değişmez (kartın borç mantığı başka).
  */
 export function AccountForm({ mode, account }: { mode: 'onboarding' | 'add' | 'edit'; account?: Account }) {
-  const { addAccount, updateAccount, allowLeave } = useAppState();
+  const { addAccount, updateAccount, allowLeave, prices, refreshPrices } = useAppState();
+  const { formatTL } = useMoney();
   const editing = mode === 'edit' && account ? account : null;
+  // Altın/döviz: izlenen varlık (null = eski usul, TL ile tutulan hesap).
+  const [asset, setAsset] = useState<string | null>(editing ? (editing.asset ?? null) : 'gram');
+  const [units, setUnits] = useState(editing?.openingUnitsMilli ? unitsToText(editing.openingUnitsMilli) : '');
   const [type, setType] = useState<AccountType>(editing?.type ?? 'banka');
   const [name, setName] = useState(editing?.name ?? 'Vadesiz');
   const [nameTouched, setNameTouched] = useState(!!editing);
@@ -45,13 +52,29 @@ export function AccountForm({ mode, account }: { mode: 'onboarding' | 'add' | 'e
   const [dueDay, setDueDay] = useState(editing?.dueDay ? String(editing.dueDay) : '');
   const [dueTouched, setDueTouched] = useState(!!editing?.dueDay);
   const [saving, setSaving] = useState(false);
-  const [focus, setFocus] = useState<'ad' | 'tutar' | 'kesim' | 'odeme' | null>(null);
+  const [focus, setFocus] = useState<'ad' | 'tutar' | 'kesim' | 'odeme' | 'miktar' | null>(null);
   const current = TYPES.find((t) => t.id === type)!;
-  const value = parseTL(amount);
+  const def = type === 'altin' ? assetDef(asset) : null;
+  const unitsMilli = units.trim() === '' ? 0 : parseUnits(units, def?.decimals ?? 3);
+  const price = def ? prices[def.code] : undefined;
+  const liveKurus = price && unitsMilli ? unitsValueKurus(unitsMilli, price) : null;
+  // Varlık hesabında tutar alanı alış maliyetidir ve boş bırakılabilir (bugünkü değer kullanılır).
+  const value = def && amount.trim() === '' ? 0 : parseTL(amount);
   const kesim = parseDay(statementDay);
   const odeme = parseDay(dueDay);
   const daysValid = type !== 'kart' || (kesim !== undefined && odeme !== undefined && (kesim === null) === (odeme === null));
-  const valid = name.trim().length > 0 && value !== null && daysValid;
+  const valid = name.trim().length > 0 && value !== null && daysValid && (!def || unitsMilli !== null);
+
+  // Seçilen varlığın fiyatı (güncel değeri göstermek için); yalnızca altın/döviz seçiliyken.
+  const code = def?.code;
+  useEffect(() => {
+    if (code) refreshPrices({ codes: [code] });
+  }, [code, refreshPrices]);
+
+  const pickAsset = (c: string | null) => {
+    setAsset(c);
+    if (!nameTouched) setName(assetDef(c)?.defaultName ?? 'Altın');
+  };
 
   const onStatementDay = (v: string) => {
     setStatementDay(v);
@@ -63,7 +86,7 @@ export function AccountForm({ mode, account }: { mode: 'onboarding' | 'add' | 'e
 
   const pick = (t: (typeof TYPES)[number]) => {
     setType(t.id);
-    if (!nameTouched) setName(t.name);
+    if (!nameTouched) setName(t.id === 'altin' ? (assetDef(asset)?.defaultName ?? t.name) : t.name);
   };
 
   const done = () => {
@@ -135,8 +158,52 @@ export function AccountForm({ mode, account }: { mode: 'onboarding' | 'add' | 'e
               selectionColor={Colors.accent}
             />
           </View>
+          {type === 'altin' && !editing && (
+            <View style={styles.field}>
+              <AppText variant="label">NE TUTUYORSUN?</AppText>
+              <View style={styles.chips}>
+                {ASSETS.map((a) => (
+                  <Chip key={a.code} label={a.short} selected={asset === a.code} onPress={() => pickAsset(a.code)} />
+                ))}
+                <Chip label="Diğer (TL ile)" selected={asset === null} onPress={() => pickAsset(null)} />
+              </View>
+              {def && <AppText style={styles.hint}>{def.label}{price ? ` · 1 ${def.unit} ≈ ${formatTL(price, price < 100 ? 2 : 0)}` : ''}</AppText>}
+              {!def && <AppText style={styles.hint}>Fiyatı takip edilmez; değeri TL olarak sen girersin.</AppText>}
+            </View>
+          )}
+          {editing && def && (
+            <AppText style={[styles.hint, { marginTop: 8 }]}>{def.label}. Varlık türü sonradan değişmez.</AppText>
+          )}
+
+          {def && (
+            <View style={styles.field}>
+              <AppText variant="label" nativeID="miktarLabel">{editing ? 'AÇILIŞTAKİ MİKTAR' : 'ŞU AN ELİNDEKİ MİKTAR'}</AppText>
+              <View style={[styles.input, styles.amountBox, focus === 'miktar' && styles.focused]}>
+                <TextInput
+                  accessibilityLabelledBy="miktarLabel"
+                  value={units}
+                  onChangeText={setUnits}
+                  onFocus={() => setFocus('miktar')}
+                  onBlur={() => setFocus(null)}
+                  keyboardType={def.decimals > 0 ? 'decimal-pad' : 'number-pad'}
+                  placeholder="0"
+                  placeholderTextColor={Colors.line}
+                  selectionColor={Colors.accent}
+                  style={[styles.amountInput, noWebOutline]}
+                />
+                <AppText style={styles.currency}>{def.unit}</AppText>
+              </View>
+              {unitsMilli === null && (
+                <AppText style={styles.error}>{def.decimals === 0 ? 'Adedi tam sayı olarak gir.' : `En çok ${def.decimals} ondalıkla gir (örn. 2,5).`}</AppText>
+              )}
+              {liveKurus !== null && <AppText style={styles.hint}>Bugünkü değeri ≈ {formatTL(liveKurus / 100)}</AppText>}
+            </View>
+          )}
+
           <View style={styles.field}>
-            <AppText variant="label" nativeID="tutarLabel">{editing && type !== 'kart' ? 'AÇILIŞ BAKİYESİ' : current.amountLabel}</AppText>
+            <AppText variant="label" nativeID="tutarLabel">
+              {def ? 'ALIŞ MALİYETİ (TOPLAM)' : editing && type !== 'kart' ? 'AÇILIŞ BAKİYESİ' : current.amountLabel}
+            </AppText>
             <View style={[styles.input, styles.amountBox, focus === 'tutar' && styles.focused]}>
               <TextInput
                 accessibilityLabelledBy="tutarLabel"
@@ -145,7 +212,7 @@ export function AccountForm({ mode, account }: { mode: 'onboarding' | 'add' | 'e
                 onFocus={() => setFocus('tutar')}
                 onBlur={() => setFocus(null)}
                 keyboardType="decimal-pad"
-                placeholder="0,00"
+                placeholder={def && liveKurus !== null ? formatPlain(liveKurus / 100) : '0,00'}
                 placeholderTextColor={Colors.line}
                 selectionColor={Colors.accent}
                 style={[styles.amountInput, noWebOutline]}
@@ -196,7 +263,12 @@ export function AccountForm({ mode, account }: { mode: 'onboarding' | 'add' | 'e
             {type === 'kart' && daysValid && (
               <AppText style={styles.hint}>Ekstrende yazar. Ödeme takvimi ve &quot;Bugün hangi kartla?&quot; bu günlerle çalışır; sonra da ekleyebilirsin.</AppText>
             )}
-            {editing && type !== 'kart' && (
+            {def && (
+              <AppText style={styles.hint}>
+                Kâr/zarar bununla hesaplanır. Bilmiyorsan boş bırak, bugünkü değer yazılır. Sonraki alış ve satışları &quot;Al&quot; ve &quot;Sat&quot; ile eklersin.
+              </AppText>
+            )}
+            {editing && type !== 'kart' && !def && (
               <AppText style={styles.hint}>Hesabı eklediğin günkü bakiye. Sonraki işlemler bunun üstüne eklenir.</AppText>
             )}
           </View>
@@ -215,10 +287,12 @@ export function AccountForm({ mode, account }: { mode: 'onboarding' | 'add' | 'e
             disabled={!valid || saving}
             onPress={async () => {
               setSaving(true);
-              const openingKurus = Math.round((value ?? 0) * 100);
+              const typed = Math.round((value ?? 0) * 100);
+              const openingKurus = def && amount.trim() === '' ? (liveKurus ?? 0) : typed;
+              const openingUnitsMilli = def ? (unitsMilli ?? 0) : null;
               const days = type === 'kart' ? { statementDay: kesim ?? null, dueDay: odeme ?? null } : { statementDay: null, dueDay: null };
-              if (editing) await updateAccount({ id: editing.id, name: name.trim(), openingKurus, ...days });
-              else await addAccount({ type, name: name.trim(), openingKurus, ...days });
+              if (editing) await updateAccount({ id: editing.id, name: name.trim(), openingKurus, openingUnitsMilli, ...days });
+              else await addAccount({ type, name: name.trim(), openingKurus, ...days, asset: def?.code ?? null, openingUnitsMilli });
               done();
             }}
           />
@@ -230,7 +304,19 @@ export function AccountForm({ mode, account }: { mode: 'onboarding' | 'add' | 'e
   );
 }
 
+function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="radio" aria-checked={selected} onPress={onPress} style={[styles.chip, selected && styles.chipSel]}>
+      <AppText style={[styles.chipText, selected && { color: Colors.text }]}>{label}</AppText>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: { minHeight: 40, paddingHorizontal: 14, justifyContent: 'center', borderRadius: 20, backgroundColor: Colors.surface1, borderWidth: 1, borderColor: Colors.line },
+  chipSel: { backgroundColor: Colors.surface2, borderColor: Colors.accent },
+  chipText: { fontFamily: Fonts.semibold, fontSize: 14, color: Colors.textSecondary },
   root: { flex: 1, backgroundColor: Colors.background },
   content: { paddingHorizontal: 20, paddingBottom: 16 },
   progress: { height: 44, flexDirection: 'row', alignItems: 'center', gap: 6 },

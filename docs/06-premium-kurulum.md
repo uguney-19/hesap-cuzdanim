@@ -61,9 +61,11 @@ Teklifi etkinleştir. Google, denemeyi yalnızca uygun kişilere gösterir; daha
 | Yıl özeti (Aralık ve Ocak'ta ana sayfada) | ✓ | ✓ |
 | Raporlar → Son 12 ay: net durum seyri, ay ay gelir-gider, birikim oranı | Soluk önizleme | ✓ |
 | Ana ekran aracı: bu ayın harcaması, bütçede kalan, sıradaki ödeme, hızlı ekle | "Premium ile açılır" yazar ("+" çalışır) | ✓ |
-| Yakında: Drive'a otomatik yedek, yatırım takibi | | ✓ |
+| Altın ve döviz: miktar, güncel fiyat ve değer, net duruma katılır | ✓ | ✓ |
+| Altın ve döviz: alış maliyeti, kâr/zarar, satışlardan kâr | "Premium" satırı | ✓ |
+| Yakında: Drive'a otomatik yedek, yatırım fonu (TEFAS) | | ✓ |
 
-Google Play yoksa ya da fiyatlar alınamıyorsa (internet yok, ürün henüz yayında değil) Son 12 ay ve ana ekran aracı herkese açık
+Google Play yoksa ya da fiyatlar alınamıyorsa (internet yok, ürün henüz yayında değil) Son 12 ay, ana ekran aracı ve altın/döviz kâr/zararı herkese açık
 görünür; kimse ödeyemeyeceği bir şey için engellenmez.
 
 

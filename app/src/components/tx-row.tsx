@@ -7,6 +7,7 @@ import { useCategories } from '@/hooks/use-categories';
 import { categoryColor } from '@/constants/categories';
 import { alpha, Colors, Fonts } from '@/constants/theme';
 import { useMoney } from '@/hooks/use-money';
+import { formatUnits } from '@/lib/assets';
 import { signedFor } from '@/lib/ledger';
 import type { Account, Transaction } from '@/state/app-state';
 
@@ -16,7 +17,7 @@ import type { Account, Transaction } from '@/state/app-state';
  */
 export function TxRow({ tx, accounts, forAccountId, onPress }: { tx: Transaction; accounts: Account[]; forAccountId?: string; onPress?: () => void }) {
   const { categoryById } = useCategories();
-  const { formatTL } = useMoney();
+  const { formatTL, hidden } = useMoney();
   const name = (id: string | null) => accounts.find((a) => a.id === id)?.name ?? 'Silinmiş hesap';
   const transfer = tx.kind === 'transfer';
   const c = transfer ? { label: 'Transfer', icon: IconPaths.transfer } : categoryById(tx.category);
@@ -29,7 +30,10 @@ export function TxRow({ tx, accounts, forAccountId, onPress }: { tx: Transaction
   const sign = s > 0 ? '+' : s < 0 ? '−' : '';
   const color = s > 0 ? Colors.income : Colors.text;
   const kindWord = transfer ? 'transfer' : tx.kind === 'gelir' ? 'gelir' : 'gider';
-  const sub = [tx.note ? c.label : null, where, tx.installments > 1 ? `${tx.installments} taksit` : null, paidLabel(tx)].filter(Boolean).join(' · ');
+  // Altın/döviz işleminde el değiştiren miktar ("4 çeyrek").
+  const assetCode = tx.unitsMilli ? [tx.toAccountId, tx.accountId].map((id) => accounts.find((a) => a.id === id)?.asset).find(Boolean) : null;
+  const units = assetCode && tx.unitsMilli && !hidden ? formatUnits(tx.unitsMilli, assetCode) : null;
+  const sub = [units, tx.note ? c.label : null, where, tx.installments > 1 ? `${tx.installments} taksit` : null, paidLabel(tx)].filter(Boolean).join(' · ');
 
   return (
     <Pressable

@@ -16,11 +16,12 @@ const CHECK = 'M5 12.5l4.5 4.5L19 7.5';
 const FEATURES = [
   { title: 'Son 12 ay raporu', sub: 'Net durumunun bir yıllık seyri, ay ay gelir ve gider, birikim oranın.' },
   { title: 'Ana ekran aracı', sub: 'Bu ayın harcaması, bütçende kalan ve sıradaki ödeme; uygulamayı açmadan.' },
+  { title: 'Altın ve dövizde kâr/zarar', sub: 'Alış maliyetin, ortalama maliyet ve bugünkü fiyatla kâr/zararın; satışlardan elde ettiğin.' },
   { title: 'Gelecek her Premium özelliği', sub: 'Aşağıdakiler geldikçe aboneliğine eklenir, fiyat değişmez.' },
   { title: 'Akçe’nin gelişmesine destek', sub: 'Reklam yok, verilerin satılmaz. Uygulama abonelerle ayakta durur.' },
 ];
 
-const COMING = ['Google Drive’a otomatik şifreli yedek', 'Altın, döviz ve fon takibi'];
+const COMING = ['Google Drive’a otomatik şifreli yedek', 'Yatırım fonu (TEFAS) takibi'];
 
 export default function PremiumScreen() {
   return (

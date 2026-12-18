@@ -37,10 +37,10 @@ const whenText = (days: number) => (days === 0 ? 'Bugün' : days === 1 ? 'Yarın
 export default function AnaSayfa() {
   const { categoryById } = useCategories();
   const { formatTL, tl, hidden } = useMoney();
-  const { accounts, transactions, recurring, budgets, encrypted, settings, setHideAmounts, lastBackupAt, backupSnoozeUntil, snoozeBackup } = useAppState();
+  const { accounts, transactions, recurring, budgets, encrypted, settings, setHideAmounts, lastBackupAt, backupSnoozeUntil, snoozeBackup, prices } = useAppState();
   const month = monthKey(localDate());
   const totals = monthTotals(transactions, month);
-  const w = worth(accounts, transactions);
+  const w = worth(accounts, transactions, prices);
   // Ayar kapalıysa başlık da değişir: kart borcu düşülmemiş bir tutara "net" denmez.
   const showNet = settings.netIncludesCards || w.cardDebtKurus === 0;
   const recent = newestFirst(transactions).slice(0, 5);
@@ -63,7 +63,7 @@ export default function AnaSayfa() {
   // Net durumun seyri: kayıtların başladığı aydan (en çok 6 ay) bugüne. Tek ay varsa çizgi çizilmez.
   const start = historyStart(transactions);
   const span = start ? Math.min(6, monthsBetween(start, month) + 1) : 0;
-  const history = span >= 2 ? worthHistory(accounts, transactions, month, span, today) : [];
+  const history = span >= 2 ? worthHistory(accounts, transactions, month, span, today, prices) : [];
   const nowKurus = showNet ? w.netKurus : w.assetsKurus;
   const prevKurus = history.length >= 2 ? history[history.length - 2].kurus : null;
   const delta = showNet && prevKurus !== null ? w.netKurus - prevKurus : null;

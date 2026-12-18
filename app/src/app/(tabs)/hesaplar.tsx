@@ -3,14 +3,17 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AccountBalance } from '@/components/account-balance';
+import { formatPct, pctColor, PriceStrip } from '@/components/asset-parts';
 import { Glow, Gradient, SplitBar } from '@/components/charts';
 import { CountUp, PressScale, Rise } from '@/components/motion';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { AppText, Button } from '@/components/ui';
 import { alpha, Colors, Fonts, Gold, Radius } from '@/constants/theme';
+import { formatUnits, holding } from '@/lib/assets';
 import { balances, worth, type AccountType, type Balance } from '@/lib/ledger';
 import { useMoney } from '@/hooks/use-money';
 import { useAppState, type Account } from '@/state/app-state';
+import { usePremium } from '@/state/premium';
 
 const TYPE_COLOR: Record<AccountType, string> = { banka: Colors.info, nakit: Colors.income, kart: Colors.accent, altin: Gold.light };
 
@@ -33,9 +36,13 @@ const GROUPS: { type: AccountType; label: string }[] = [
 export default function Hesaplar() {
   const { formatTL, tl, hidden } = useMoney();
   let n = 0;
-  const { accounts, transactions } = useAppState();
-  const b = balances(accounts, transactions);
-  const w = worth(accounts, transactions);
+  const { accounts, transactions, prices } = useAppState();
+  const premium = usePremium();
+  // Kâr/zarar Premium'da; satın alınamıyorsa (Play yok) herkese açık.
+  const showGain = !premium.canSell || premium.isPremium;
+  const b = balances(accounts, transactions, prices);
+  const w = worth(accounts, transactions, prices);
+  const assetCodes = accounts.map((a) => a.asset).filter((c): c is string => !!c);
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
@@ -86,9 +93,11 @@ export default function Hesaplar() {
           return (
             <Rise key={g.type} i={n++} style={styles.group}>
               <AppText variant="label">{g.label}</AppText>
+              {g.type === 'altin' && assetCodes.length > 0 && <PriceStrip codes={assetCodes} />}
               <View style={styles.list}>
                 {items.map((a) => {
                   const bal = b[a.id];
+                  const h = a.asset ? holding(a, transactions, prices[a.asset]) : null;
                   return (
                     <Pressable
                       key={a.id}
@@ -103,6 +112,14 @@ export default function Hesaplar() {
                         <AppText style={styles.name}>{a.name}</AppText>
                         {a.type === 'kart' && (
                           <AppText style={styles.sub}>Kullanılabilir {formatTL((bal.availableKurus ?? 0) / 100)} · limit {formatTL(a.openingKurus / 100, 0)}</AppText>
+                        )}
+                        {h && (
+                          <AppText style={styles.sub}>
+                            {hidden ? 'Miktar gizli' : formatUnits(h.unitsMilli, a.asset)}
+                            {showGain && !!h.gainPct && !hidden && (
+                              <AppText style={[styles.sub, { color: pctColor(h.gainPct) }]}>{`  ${formatPct(h.gainPct)}`}</AppText>
+                            )}
+                          </AppText>
                         )}
                       </View>
                       <AccountBalance account={a} balance={bal} />

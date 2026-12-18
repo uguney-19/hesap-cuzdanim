@@ -6,7 +6,7 @@ import { secureDelete, secureGet, secureSet } from './secure';
 
 const DB_NAME = 'akce.db';
 const KEY_NAME = 'akce.dbKey';
-export const DB_VERSION = 12;
+export const DB_VERSION = 13;
 
 export type OpenedDb = { db: SQLite.SQLiteDatabase; encrypted: boolean };
 
@@ -248,6 +248,18 @@ async function migrate(db: SQLite.SQLiteDatabase) {
       COMMIT;
     `);
     version = 12;
+  }
+  if (version === 12) {
+    // v13: altın/döviz takibi. Hesapta izlenen varlık ve açılış miktarı; işlemde el değiştiren miktar (× 1000).
+    await db.execAsync(`
+      BEGIN;
+      ALTER TABLE accounts ADD COLUMN asset TEXT CHECK (asset IS NULL OR length(asset) BETWEEN 1 AND 16);
+      ALTER TABLE accounts ADD COLUMN units_milli INTEGER CHECK (units_milli IS NULL OR units_milli >= 0);
+      ALTER TABLE transactions ADD COLUMN units_milli INTEGER CHECK (units_milli IS NULL OR units_milli > 0);
+      PRAGMA user_version = 13;
+      COMMIT;
+    `);
+    version = 13;
   }
   await db.execAsync(`PRAGMA user_version = ${version}`);
 }
