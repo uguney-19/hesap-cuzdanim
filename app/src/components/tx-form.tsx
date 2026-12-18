@@ -141,6 +141,9 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
   const unitsMilli = asset ? parseUnits(unitsText, asset.decimals) : null;
   const unitPrice = asset ? prices[asset.code] : undefined;
   const suggestKurus = unitsMilli && unitPrice ? unitsValueKurus(unitsMilli, unitPrice) : null;
+  // Tutar güncel değerden çok saparsa büyük ihtimalle toplam yerine birim fiyat (ya da fazladan sıfır) yazılmıştır.
+  const priceOff = suggestKurus && kurus > 0 ? kurus / suggestKurus : null;
+  const priceWarn = priceOff !== null && (priceOff < 0.65 || priceOff > 1.35);
   const canSave =
     !saving &&
     kurus > 0 &&
@@ -248,6 +251,11 @@ export function TxForm({ editing, preset }: { editing?: Transaction; preset?: Tx
           {asset && unitsMilli !== null && kurus > 0 && (
             <AppText style={styles.perInstall}>
               {formatUnits(unitsMilli, asset.code)} · birimi {formatTL(kurus / 100 / (unitsMilli / 1000))}
+            </AppText>
+          )}
+          {priceWarn && unitPrice !== undefined && (
+            <AppText style={styles.priceWarn}>
+              Bugün 1 {asset?.unit} ≈ {formatTL(unitPrice)}. Tutar alanına birim fiyatı değil, toplam tutarı yaz.
             </AppText>
           )}
 
@@ -566,6 +574,7 @@ const styles = StyleSheet.create({
   unitsBox: { height: 54, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, borderRadius: Radius.button, backgroundColor: Colors.surface1, borderWidth: 1, borderColor: Colors.accent },
   unitsInput: { flex: 1, minWidth: 0, height: 52, color: Colors.text, fontFamily: Fonts.bold, fontSize: 22, fontVariant: ['tabular-nums'] },
   unitsSuffix: { fontFamily: Fonts.semibold, fontSize: 16, color: Colors.textSecondary },
+  priceWarn: { fontSize: 13, color: Colors.expense, textAlign: 'center', marginTop: 4, paddingHorizontal: 16 },
   suggest: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: Radius.button, borderWidth: 1, borderColor: Colors.line, backgroundColor: Colors.surface1 },
   suggestText: { fontFamily: Fonts.semibold, fontSize: 14, color: Colors.accent },
   noteInput: { height: 50, paddingHorizontal: 14, borderRadius: Radius.button, backgroundColor: Colors.surface1, borderWidth: 1, borderColor: Colors.accent, color: Colors.text, fontFamily: Fonts.regular, fontSize: 16 },
