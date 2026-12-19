@@ -1,16 +1,75 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, type PressableProps, type StyleProp, type TextProps, type ViewStyle } from 'react-native';
-import Animated, { FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { AccessibilityInfo, Animated, Easing, Pressable, type PressableProps, type StyleProp, type TextProps, type ViewStyle } from 'react-native';
 
 import { AppText } from '@/components/ui';
 
+/** Telefonda "Animasyonları kaldır / hareketi azalt" açık mı. */
+export function useReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((v) => alive && setReduced(v))
+      .catch(() => {});
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
+    return () => {
+      alive = false;
+      sub.remove();
+    };
+  }, []);
+  return reduced;
+}
+
+/**
+ * Görünme hareketi: yalnızca opaklık ve dönüşüm (`translateY`, `scale`), React Native'in kendi Animated'ı ile ve
+ * native sürücüde. Yerleşim (konum, boy) hiç canlandırılmaz.
+ *
+ * Neden Reanimated değil: yeni mimaride Reanimated, animasyonlu görünümün özelliklerini UI iş parçacığından gölge
+ * ağaca yazıyor; aynı anda React içerik değiştirince (grafik ölçülünce, fiyatlar gelince, kart eklenince) Android'de
+ * kartların yeri zaman zaman eski hâlinde kalıyor ve alttaki kart üsttekinin üstüne biniyordu. Native sürücü
+ * yalnızca görünümün çizim özelliklerini değiştirir, gölge ağaca ve yerleşime dokunmaz.
+ */
+export function Appear({
+  delay = 0,
+  duration = 520,
+  from = 0,
+  zoom = false,
+  children,
+  style,
+}: {
+  delay?: number;
+  duration?: number;
+  /** Başlangıçta kaç piksel aşağıda. */
+  from?: number;
+  /** Hafif büyüyerek gelsin. */
+  zoom?: boolean;
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const reduced = useReducedMotion();
+  const [p] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (reduced) {
+      p.setValue(1);
+      return;
+    }
+    const anim = Animated.timing(p, { toValue: 1, delay, duration, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+    anim.start();
+    return () => anim.stop();
+  }, [reduced, delay, duration, p]);
+  const transform = [
+    { translateY: p.interpolate({ inputRange: [0, 1], outputRange: [from, 0] }) },
+    { scale: zoom ? p.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] }) : 1 },
+  ];
+  return <Animated.View style={[style, { opacity: p, transform }]}>{children}</Animated.View>;
+}
+
 /** Ekrana girişte aşağıdan hafifçe süzülme; `i` sırası kadar gecikmeli (kartlar art arda gelir). */
 export function Rise({ i = 0, children, style }: { i?: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  const reduced = useReducedMotion();
   return (
-    <Animated.View entering={reduced ? undefined : FadeInDown.delay(60 + i * 70).duration(520).springify().damping(18)} style={style}>
+    <Appear delay={60 + i * 70} from={24} style={style}>
       {children}
-    </Animated.View>
+    </Appear>
   );
 }
 
@@ -18,20 +77,19 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 /** Basınca hafifçe küçülen dokunma alanı (kartlar, satırlar). */
 export function PressScale({ style, children, scaleTo = 0.97, ...rest }: Omit<PressableProps, 'style'> & { style?: StyleProp<ViewStyle>; scaleTo?: number; children: ReactNode }) {
-  const s = useSharedValue(1);
-  const a = useAnimatedStyle(() => ({ transform: [{ scale: s.get() }] }));
+  const [s] = useState(() => new Animated.Value(1));
   return (
     <AnimatedPressable
       {...rest}
       onPressIn={(e) => {
-        s.set(withTiming(scaleTo, { duration: 90 }));
+        Animated.timing(s, { toValue: scaleTo, duration: 90, useNativeDriver: true }).start();
         rest.onPressIn?.(e);
       }}
       onPressOut={(e) => {
-        s.set(withSpring(1, { damping: 14, stiffness: 260 }));
+        Animated.spring(s, { toValue: 1, damping: 14, stiffness: 260, mass: 1, useNativeDriver: true }).start();
         rest.onPressOut?.(e);
       }}
-      style={[style, a]}>
+      style={[style, { transform: [{ scale: s }] }]}>
       {children}
     </AnimatedPressable>
   );

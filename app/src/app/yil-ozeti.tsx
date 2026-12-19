@@ -1,13 +1,12 @@
 import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, Share, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Bars, Donut, Glow, Gradient } from '@/components/charts';
 import { RequireUnlocked } from '@/components/guards';
 import { IconPaths, LineIcon } from '@/components/line-icon';
-import { CountUp, Rise } from '@/components/motion';
+import { Appear, CountUp, Rise } from '@/components/motion';
 import { AppText, Button } from '@/components/ui';
 import { categoryColor } from '@/constants/categories';
 import { alpha, Colors, Fonts, Gold } from '@/constants/theme';
@@ -38,7 +37,6 @@ function YearStory() {
   const { accounts, transactions, allowLeave, prices } = useAppState();
   const { categoryById } = useCategories();
   const { tl, hidden } = useMoney();
-  const reduced = useReducedMotion();
   const today = localDate();
   const year = reviewYearFor(today, transactions) ?? Number(today.slice(0, 4));
   const r = yearReview(accounts, transactions, year, today, prices);
@@ -80,9 +78,9 @@ function YearStory() {
         </View>
 
         <View style={{ flex: 1 }}>
-          <Animated.View key={page.key} entering={reduced ? undefined : FadeIn.duration(350)} style={styles.page}>
+          <Appear key={page.key} duration={350} style={styles.page}>
             {page.body}
-          </Animated.View>
+          </Appear>
           {!last && (
             <View style={StyleSheet.absoluteFill}>
               <View style={{ flex: 1, flexDirection: 'row' }}>

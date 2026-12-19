@@ -1,10 +1,5 @@
 import { useId, useState } from "react";
 import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
-import Animated, {
-  FadeIn,
-  useReducedMotion,
-  ZoomIn,
-} from "react-native-reanimated";
 import Svg, {
   Circle,
   Defs,
@@ -16,6 +11,7 @@ import Svg, {
   Stop,
 } from "react-native-svg";
 
+import { Appear } from "@/components/motion";
 import { AppText } from "@/components/ui";
 import { alpha, Colors, Fonts } from "@/constants/theme";
 
@@ -51,7 +47,6 @@ export function AreaLine({
   color?: string;
 }) {
   const [w, setW] = useState(0);
-  const reduced = useReducedMotion();
   const uid = useSvgId();
   const onLayout = (e: LayoutChangeEvent) =>
     setW(Math.round(e.nativeEvent.layout.width));
@@ -74,38 +69,47 @@ export function AreaLine({
       accessible={false}
       importantForAccessibility="no-hide-descendants"
     >
-      {w > 0 && (
-        <Animated.View entering={reduced ? undefined : FadeIn.duration(900)}>
-          <Svg width={w} height={height}>
-            <Defs>
-              <LinearGradient id={`${uid}a`} x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor={color} stopOpacity={0.35} />
-                <Stop offset="1" stopColor={color} stopOpacity={0} />
-              </LinearGradient>
-            </Defs>
-            <Path
-              d={`${line} L${last.x},${height} L${pts[0].x},${height} Z`}
-              fill={`url(#${uid}a)`}
-            />
-            <Path
-              d={line}
-              stroke={color}
-              strokeWidth={2.2}
-              fill="none"
-              strokeLinecap="round"
-            />
-            <Circle cx={last.x} cy={last.y} r={9} fill={color} opacity={0.18} />
-            <Circle
-              cx={last.x}
-              cy={last.y}
-              r={4}
-              fill={color}
-              stroke={Colors.background}
-              strokeWidth={2}
-            />
-          </Svg>
-        </Animated.View>
-      )}
+      {/* Yükseklik baştan ayrılır: genişlik ölçülünce kart boyu değişmesin. */}
+      <View style={{ height }}>
+        {w > 0 && (
+          <Appear duration={900}>
+            <Svg width={w} height={height}>
+              <Defs>
+                <LinearGradient id={`${uid}a`} x1="0" y1="0" x2="0" y2="1">
+                  <Stop offset="0" stopColor={color} stopOpacity={0.35} />
+                  <Stop offset="1" stopColor={color} stopOpacity={0} />
+                </LinearGradient>
+              </Defs>
+              <Path
+                d={`${line} L${last.x},${height} L${pts[0].x},${height} Z`}
+                fill={`url(#${uid}a)`}
+              />
+              <Path
+                d={line}
+                stroke={color}
+                strokeWidth={2.2}
+                fill="none"
+                strokeLinecap="round"
+              />
+              <Circle
+                cx={last.x}
+                cy={last.y}
+                r={9}
+                fill={color}
+                opacity={0.18}
+              />
+              <Circle
+                cx={last.x}
+                cy={last.y}
+                r={4}
+                fill={color}
+                stroke={Colors.background}
+                strokeWidth={2}
+              />
+            </Svg>
+          </Appear>
+        )}
+      </View>
       {labels && (
         <View style={styles.labels}>
           {labels.map((l, i) => (
@@ -139,7 +143,6 @@ export function Donut({
   thickness?: number;
   children?: React.ReactNode;
 }) {
-  const reduced = useReducedMotion();
   const r = (size - thickness) / 2;
   const c = 2 * Math.PI * r;
   const total = slices.reduce((s, x) => s + x.value, 0) || 1;
@@ -149,12 +152,7 @@ export function Donut({
     slices.slice(0, i).reduce((a, x) => a + (x.value / total) * c, 0),
   );
   return (
-    <Animated.View
-      entering={
-        reduced ? undefined : ZoomIn.duration(600).springify().damping(16)
-      }
-      style={{ width: size, height: size }}
-    >
+    <Appear zoom duration={600} style={{ width: size, height: size }}>
       {/* Saat 12'den başlasın: SVG'yi değil kapsayıcıyı döndür (web'de `origin` desteklenmiyor). */}
       <View style={{ transform: [{ rotate: "-90deg" }] }}>
         <Svg width={size} height={size}>
@@ -189,7 +187,7 @@ export function Donut({
         </Svg>
       </View>
       <View style={[StyleSheet.absoluteFill, styles.center]}>{children}</View>
-    </Animated.View>
+    </Appear>
   );
 }
 
@@ -210,7 +208,6 @@ export function Bars({
   height?: number;
   color?: string;
 }) {
-  const reduced = useReducedMotion();
   const uid = useSvgId();
   const max = Math.max(1, ...values);
   return (
@@ -225,10 +222,9 @@ export function Bars({
         return (
           <View key={i} style={styles.barCol}>
             <View style={{ height, justifyContent: "flex-end" }}>
-              <Animated.View
-                entering={
-                  reduced ? undefined : FadeIn.delay(i * 40).duration(500)
-                }
+              <Appear
+                delay={i * 40}
+                duration={500}
                 style={{ height: h, borderRadius: 6, overflow: "hidden" }}
               >
                 <Svg width="100%" height={h}>
@@ -260,7 +256,7 @@ export function Bars({
                     fill={`url(#${uid}b${i})`}
                   />
                 </Svg>
-              </Animated.View>
+              </Appear>
             </View>
             <AppText
               style={[
