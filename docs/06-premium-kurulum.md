@@ -63,6 +63,8 @@ Teklifi etkinleştir. Google, denemeyi yalnızca uygun kişilere gösterir; daha
 | Ana ekran aracı: bu ayın harcaması, bütçede kalan, sıradaki ödeme, hızlı ekle | "Premium ile açılır" yazar ("+" çalışır) | ✓ |
 | Altın, döviz ve yatırım fonu: miktar, güncel fiyat ve değer, net duruma katılır | ✓ | ✓ |
 | Altın, döviz ve yatırım fonu: alış maliyeti, kâr/zarar, satışlardan kâr | "Premium" satırı | ✓ |
+| Maaş günü planı, günlük harcama hakkı | ✓ | ✓ |
+| Birikim hedefleri | Aynı anda 2 açık hedef | Sınırsız |
 | Paranın gerçek değeri: yıllık enflasyon, banka ve nakdin aylık/yıllık erimesi (ana sayfa kartı) | ✓ | ✓ |
 | Paranın gerçek değeri: birikimin enflasyonla (bu yıl, son 12 ay, başından beri), "aynı para altında/dolarda olsaydı", harcama ve gelirin fiyatlarla karşılaştırması | Kilit kartı + soluk önizleme | ✓ |
 | Yakında: Drive'a otomatik yedek | | ✓ |

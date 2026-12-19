@@ -205,6 +205,12 @@ function Settings() {
             onChange={(v) => updateSetting('notifyStatement', v)}
           />
           <ToggleRow
+            title="Maaş günü"
+            sub={`Maaş günü saat ${CARD_HOUR}:00; ayın planını yapmak için`}
+            value={settings.notifyPayday}
+            onChange={(v) => updateSetting('notifyPayday', v)}
+          />
+          <ToggleRow
             title="Bütçe uyarısı"
             sub="Kategori %80'e gelince ve aşınca"
             value={settings.notifyBudget}

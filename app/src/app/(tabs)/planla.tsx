@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BudgetPlan } from '@/components/budget-plan';
+import { GoalPlan } from '@/components/goal-plan';
 import { InstallmentPlan } from '@/components/installment-plan';
 import { IconPaths, LineIcon } from '@/components/line-icon';
 import { MonthCalendar } from '@/components/month-calendar';
@@ -17,8 +18,8 @@ import { dayLabel, localDate, monthKey, monthName } from '@/lib/ledger';
 import { useMoney } from '@/hooks/use-money';
 import { useAppState } from '@/state/app-state';
 
-type PlanView = 'odemeler' | 'taksitler' | 'butce';
-const isView = (v: unknown): v is PlanView => v === 'odemeler' || v === 'taksitler' || v === 'butce';
+type PlanView = 'odemeler' | 'taksitler' | 'butce' | 'hedefler';
+const isView = (v: unknown): v is PlanView => v === 'odemeler' || v === 'taksitler' || v === 'butce' || v === 'hedefler';
 
 const DOT = { 'son-odeme': Colors.expense, kesim: Colors.info, tekrar: Colors.accent } as const;
 
@@ -35,7 +36,7 @@ type Item = {
   onPress: () => void;
 };
 
-/** Planla (docs/03): ödeme takvimi, taksit takvimi ve bütçe. `?gorunum=butce` ile doğrudan bütçe açılır. */
+/** Planla (docs/03): ödeme takvimi, taksit takvimi, bütçe ve hedefler. `?gorunum=butce` ile doğrudan bütçe açılır. */
 export default function Planla() {
   const { categoryById } = useCategories();
   const { formatTL } = useMoney();
@@ -99,6 +100,7 @@ export default function Planla() {
               ['odemeler', 'Ödemeler'],
               ['taksitler', 'Taksitler'],
               ['butce', 'Bütçe'],
+              ['hedefler', 'Hedefler'],
             ] as const
           ).map(([id, label]) => (
             <Pressable key={id} accessibilityRole="tab" aria-selected={view === id} onPress={() => setView(id)} style={[styles.segItem, view === id && styles.segOn]}>
@@ -107,7 +109,9 @@ export default function Planla() {
           ))}
         </View>
 
-        {view === 'butce' ? (
+        {view === 'hedefler' ? (
+          <GoalPlan />
+        ) : view === 'butce' ? (
           <BudgetPlan />
         ) : view === 'taksitler' ? (
           <InstallmentPlan />

@@ -19,6 +19,8 @@ import { localDate, longDate, monthKey, monthName, monthTotals, newestFirst, wor
 import { useMoney } from '@/hooks/use-money';
 import { cashErosion, latestAnnualCpi } from '@/lib/real-value';
 import { useAppState } from '@/state/app-state';
+import { usePlan } from '@/hooks/use-plan';
+import { paydayDue, type Allowance } from '@/lib/plan';
 import { backupReminder, backupReminderText } from '@/lib/backup-reminder';
 
 const BUDGET_COLOR: Record<BudgetState, string> = { rahat: Colors.accent, yaklasti: Colors.warning, asti: Colors.expense };
@@ -78,6 +80,8 @@ export default function AnaSayfa() {
   const budget = budgets.length > 0 ? summarize(budgets, transactions, month, today) : null;
   const erosion = accounts.length > 0 ? cashErosion(accounts, transactions, today) : null;
   const annualCpi = latestAnnualCpi().rate;
+  const plan = usePlan(today);
+  const ritual = accounts.length > 0 && paydayDue(plan.allowance, today);
   const backupDue = backupReminder(today, transactions.length, lastBackupAt, backupSnoozeUntil);
 
   return (
@@ -147,6 +151,29 @@ export default function AnaSayfa() {
             )}
           </View>
         </Rise>
+
+        {ritual && (
+          <Rise i={i++}>
+            <PressScale accessibilityRole="button" accessibilityLabel="Maaş günü. Bu ayın planını yap" onPress={() => router.push('/maas-gunu')} style={styles.review}>
+              <Gradient from="#2B2112" to="#121826" />
+              <Glow x="90%" y="10%" r="80%" opacity={0.4} />
+              <View style={styles.reviewIcon}>
+                <LineIcon d={IconPaths.parilti} size={22} color={Gold.light} strokeWidth={1.6} />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <AppText style={styles.reviewTitle}>Maaş günü</AppText>
+                <AppText style={styles.reviewSub}>Bu ayın planını bir dakikada yap: önce birikim, sonra günlük harcama hakkın.</AppText>
+              </View>
+              <LineIcon d={IconPaths.sag} size={18} color={Gold.light} />
+            </PressScale>
+          </Rise>
+        )}
+
+        {accounts.length > 0 && plan.allowance && (
+          <Rise i={i++}>
+            <AllowanceCard a={plan.allowance} hasPayday={plan.payday !== null} />
+          </Rise>
+        )}
 
         {reviewYear !== null && (
           <Rise i={i++}>
@@ -421,7 +448,56 @@ export default function AnaSayfa() {
   );
 }
 
+/** Bugün harcanabilecek tutar ve dönemin gidişi (harcanan pay ile geçen günlerin payı). */
+function AllowanceCard({ a, hasPayday }: { a: Allowance; hasPayday: boolean }) {
+  const { tl, formatTL } = useMoney();
+  const over = a.leftKurus < 0;
+  const todayOver = !over && a.todayLeftKurus < 0;
+  const value = over ? a.leftKurus : Math.max(0, a.todayLeftKurus);
+  const color = over ? Colors.expense : todayOver ? Colors.warning : Colors.income;
+  const free = a.incomeKurus - a.fixedKurus - a.savingKurus;
+  const used = free > 0 ? Math.min(1, Math.max(0, a.spentKurus / free)) : 1;
+  const elapsed = Math.min(1, (a.daysTotal - a.daysLeft + 1) / a.daysTotal);
+  const until = hasPayday ? `Maaşa ${a.daysLeft} gün` : `Ay sonuna ${a.daysLeft} gün`;
+  const tomorrow = a.daysLeft > 1 ? Math.floor(a.leftKurus / (a.daysLeft - 1)) : null;
+  const sub = over
+    ? `Bu dönem planın ${tl(-a.leftKurus)} üstündesin. ${until}.`
+    : todayOver
+      ? `Bugünkü hakkını ${tl(-a.todayLeftKurus)} aştın.${tomorrow !== null ? ` Yarından günlük ${tl(Math.max(0, tomorrow))}.` : ''}`
+      : `Günlük hakkın ${tl(a.dailyKurus)} · ${until} · dönem için ${tl(a.leftKurus)}`;
+  return (
+    <PressScale
+      accessibilityRole="button"
+      accessibilityLabel={`${over ? 'Dönem planının üstündesin' : 'Bugün harcayabileceğin'} ${formatTL(Math.abs(value) / 100)}. ${sub} Planı aç`}
+      onPress={() => router.push('/maas-gunu')}
+      style={styles.allow}>
+      <Glow color={color} x="100%" y="0%" r="70%" opacity={0.12} />
+      <View style={styles.monthTop}>
+        <AppText variant="label">{over ? 'PLANIN ÜSTÜNDESİN' : 'BUGÜN HARCAYABİLECEĞİN'}</AppText>
+        <View style={styles.monthMore}>
+          <AppText style={styles.monthMoreText}>{a.planned ? 'Plan' : 'Planla'}</AppText>
+          <LineIcon d={IconPaths.sag} size={14} color={Colors.accent} />
+        </View>
+      </View>
+      <AppText variant="amount" style={[styles.allowAmount, { color }]} numberOfLines={1} adjustsFontSizeToFit>
+        {over ? `−${tl(-value)}` : tl(value)}
+      </AppText>
+      <View style={styles.paceTrack}>
+        <View style={[styles.paceFill, { width: `${used * 100}%`, backgroundColor: used > elapsed + 0.08 ? Colors.warning : Colors.income }]} />
+        <View style={[styles.paceMark, { left: `${elapsed * 100}%` }]} />
+      </View>
+      <AppText style={styles.cardSub}>{sub}</AppText>
+      {a.incomeEstimated && <AppText style={[styles.cardSub, { fontSize: 12 }]}>Bu dönem gelir kaydı yok; son aylardaki gelirin ortalaması kullanıldı.</AppText>}
+    </PressScale>
+  );
+}
+
 const styles = StyleSheet.create({
+  allow: { padding: 16, borderRadius: Radius.card, backgroundColor: Colors.surface1, borderWidth: 1, borderColor: Colors.line, gap: 8, overflow: 'hidden' },
+  allowAmount: { fontSize: 32, lineHeight: 40, letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
+  paceTrack: { height: 8, borderRadius: 4, backgroundColor: Colors.line, overflow: 'visible', marginVertical: 2 },
+  paceFill: { height: 8, borderRadius: 4 },
+  paceMark: { position: 'absolute', top: -3, width: 2, height: 14, marginLeft: -1, borderRadius: 1, backgroundColor: Colors.text },
   root: { flex: 1, backgroundColor: Colors.background },
   content: { padding: 20, paddingBottom: 32, gap: 16 },
   date: { fontSize: 13, color: Colors.textSecondary, fontFamily: Fonts.semibold },

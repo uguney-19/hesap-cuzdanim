@@ -106,6 +106,14 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 - Açıklanmamış aylar son üç ayın ortalamasıyla tahmin edilir ve "tahmini" yazılır. Tablodan sonraki aylar için uygulama gördüğü fiyatları ay ay kaydeder (`settings.priceMonths`, son 36 ay); aralar logaritmik ara değerle. Fonların geçmiş fiyatı yalnızca bu kayıttan bilinir; yoksa başlangıçta TL defteriyle sayılır.
 - Ekran açılınca güncel altın ve dolar fiyatı istenir (yalnızca 15 dakikadan eskiyse); istekte kullanıcıya ait bilgi yoktur. Hesaplar cihazda.
 
+### Maaş günü, günlük harcama hakkı, hedefler (`src/lib/plan.ts`, `src/lib/goals.ts`, `src/app/maas-gunu.tsx`, `src/components/goal-plan.tsx`)
+
+- Maaş günü: Ayarlar'dan seçilen gün; yoksa düzenli maaş kaydının günü (en büyüğü; maaş yoksa en büyük düzenli gelir); o da yoksa son dört ayda Maaş kategorisindeki gelirlerin en sık günü. Bulunamazsa dönem takvim ayıdır.
+- Dönem: maaş gününden bir sonraki maaş gününün bir gün öncesine. Maaş en çok 4 gün erken yattıysa (hafta sonu, bayram) dönem o gün başlar. Kısa ayda ayın son günü.
+- Günlük harcama hakkı (ana sayfa kartı, ücretsiz) = (dönemin geliri − sabit giderler − birikim planı − dönemde yapılan diğer harcamalar) ÷ kalan gün. Gelir: dönemde kaydedilen gelir + henüz işlenmemiş düzenli gelir; hiç yoksa son üç ayın ortalaması ("tahmini"). Sabit: dönemdeki düzenli giderler (ödenmiş ya da gelecek) ve önceki dönemlerde yapılmış alışverişlerin bu döneme düşen taksitleri (kategoriye göre toplanır). Düzenli kuraldan oluşan işlem (aynı hesap, kategori, tutar, gün) iki kez sayılmaz. Transferler (kart ödemesi dahil) sayılmaz: kart harcaması yapıldığı gün sayılır. Bugünün harcaması günün başındaki haktan düşer; kart, dönem planının üstüne çıkınca kırmızı olur.
+- Maaş günü ritüeli: dönemin ilk 5 günü, maaş yatmış ve plan yapılmamışsa ana sayfada "Maaş günü" kartı; maaş günü 10:00'da bildirim (Ayarlar › Bildirimler › Maaş günü). Ekranda gelir, sabit giderler, birikim (%10, %20, hedeflere göre ya da elle) ve sonuçta günlük hak. Plan `settings.periodPlan`'da (dönem başlangıcı, birikim, hedeflere eklenen); yalnızca o dönem için geçerli.
+- Hedefler (Planla › Hedefler): ad, simge, tutar, isteğe bağlı tarih ve bağlı hesap. Bağlı hesap varsa ilerleme o hesabın bakiyesidir (altın/döviz güncel değerle), yoksa elle eklenen/çıkarılan tutarlar (`goal_moves`; hesap bakiyesini değiştirmez). Aylık gereken = kalan ÷ hedef tarihe kalan ay (kısmi ay tam sayılır). Maaş gününde birikim, elle beslenen hedeflere önce aylık ihtiyaca göre, artanı eşit dağıtılır; aynı dönemde ikinci kez eklenmez. Ücretsiz sürümde aynı anda 2 açık hedef, Premium'da sınırsız. Veritabanı v14 (`goals`, `goal_moves`), yedeğe dahil; eski yedekte yoksa boş sayılır.
+
 ### Yılın özeti (`src/lib/insights.ts`, `src/app/yil-ozeti.tsx`)
 
 - Aralık ayında o yıl, Ocak ayında geçen yıl için ana sayfada "… özetin hazır" kartı çıkar; yılda en az 30 işlem gerekir. Ücretsiz.

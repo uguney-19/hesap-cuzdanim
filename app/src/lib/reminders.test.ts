@@ -82,3 +82,12 @@ test('budgetAlerts: fires once when crossing 80% and when going over', () => {
   // Doğrudan rahattan aşıma: yalnızca aşım uyarısı.
   assert.deepEqual(N.budgetAlerts(budgets, [], over, '2026-12', label, false).map((x) => x.state), ['asti']);
 });
+
+test('maaş günü hatırlatması: geçmiş saat planlanmaz, kapalıysa yok', () => {
+  const base = { cards: [], txs: [], hideAmounts: true, today: '2026-12-15', paydays: ['2026-12-15', '2027-01-15'] };
+  const on = N.planReminders({ ...base, prefs: { payments: false, statement: false, daily: false, budget: false, payday: true }, nowMinutes: 9 * 60 });
+  assert.deepEqual(on.map((r) => r.id), ['maas-2026-12-15', 'maas-2027-01-15']);
+  const late = N.planReminders({ ...base, prefs: { payments: false, statement: false, daily: false, budget: false, payday: true }, nowMinutes: 11 * 60 });
+  assert.deepEqual(late.map((r) => r.id), ['maas-2027-01-15']);
+  assert.equal(N.planReminders({ ...base, prefs: { payments: false, statement: false, daily: false, budget: false }, nowMinutes: 0 }).length, 0);
+});

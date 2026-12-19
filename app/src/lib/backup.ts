@@ -18,9 +18,9 @@ export const KDF_PARAMS = { N: 2 ** 16, r: 8, p: 1 } as const;
 export const MIN_PASSWORD = 8;
 
 /** Yedeklenen tablolar, geri yüklemede yazılış sırası (yabancı anahtarlar: önce hesaplar). */
-export const BACKUP_TABLES = ['accounts', 'categories', 'transactions', 'receipt_photos', 'recurring', 'budgets', 'settings'] as const;
+export const BACKUP_TABLES = ['accounts', 'categories', 'transactions', 'receipt_photos', 'recurring', 'budgets', 'goals', 'goal_moves', 'settings'] as const;
 /** Sonradan eklenen tablolar: eski yedekte yoksa boş sayılır. */
-const OPTIONAL_TABLES: readonly BackupTable[] = ['categories', 'receipt_photos'];
+const OPTIONAL_TABLES: readonly BackupTable[] = ['categories', 'receipt_photos', 'goals', 'goal_moves'];
 export type BackupTable = (typeof BACKUP_TABLES)[number];
 export type Row = Record<string, string | number | null>;
 

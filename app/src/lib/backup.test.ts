@@ -30,6 +30,8 @@ const payload: B.BackupPayload = {
     receipt_photos: [{ tx_id: 't1', mime: 'image/jpeg', width: 600, height: 1600, data: '/9j/4AAQSkZJRg==', created_at: '2026-06-10T10:00:01Z' }],
     recurring: [],
     budgets: [{ category: 'market', limit_kurus: 8_000_00 }],
+    goals: [{ id: 'g1', name: 'Tatil', icon: 'tatil', target_kurus: 60_000_00, due_date: '2027-06-18', account_id: null, done_at: null, created_at: '2026-12-01T00:00:00Z' }],
+    goal_moves: [{ id: 'm1', goal_id: 'g1', amount_kurus: 5_000_00, date: '2026-12-15', created_at: '2026-12-15T09:00:00Z' }],
     settings: [{ key: 'hideAmounts', value: '1' }],
   },
 };
@@ -81,6 +83,10 @@ test('payload validation and password rules', () => {
   // v12 öncesi yedekte fiş görüntüleri yok: boş sayılır.
   const { receipt_photos: _p, ...noPhotos } = payload.tables;
   assert.deepEqual(B.validatePayload({ ...payload, schema: 11, tables: noPhotos } as never, 12).tables.receipt_photos, []);
+  // v14 öncesi yedekte hedefler yok: boş sayılır.
+  const { goals: _g, goal_moves: _m, ...noGoals } = payload.tables;
+  const v13 = B.validatePayload({ ...payload, schema: 13, tables: noGoals } as never, 14);
+  assert.deepEqual([v13.tables.goals, v13.tables.goal_moves], [[], []]);
   assert.throws(() => B.validatePayload({ ...payload, tables: { ...payload.tables, accounts: 'x' } } as never, 9), { code: 'bozuk' });
   assert.throws(() => B.validatePayload({ ...payload, app: 'baska' } as never, 9), { code: 'bozuk' });
   assert.equal(B.passwordProblem('kisa'), 'En az 8 karakter olmalı.');

@@ -6,7 +6,7 @@ import { secureDelete, secureGet, secureSet } from './secure';
 
 const DB_NAME = 'akce.db';
 const KEY_NAME = 'akce.dbKey';
-export const DB_VERSION = 13;
+export const DB_VERSION = 14;
 
 export type OpenedDb = { db: SQLite.SQLiteDatabase; encrypted: boolean };
 
@@ -260,6 +260,33 @@ async function migrate(db: SQLite.SQLiteDatabase) {
       COMMIT;
     `);
     version = 13;
+  }
+  if (version === 13) {
+    // v14: birikim hedefleri. İlerleme ya elle eklenen tutarlardan (goal_moves) ya da bağlı hesabın bakiyesinden.
+    await db.execAsync(`
+      BEGIN;
+      CREATE TABLE goals (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 40),
+        icon TEXT NOT NULL CHECK (length(icon) BETWEEN 1 AND 32),
+        target_kurus INTEGER NOT NULL CHECK (target_kurus > 0),
+        due_date TEXT CHECK (due_date IS NULL OR length(due_date) = 10),
+        account_id TEXT REFERENCES accounts(id) ON DELETE SET NULL,
+        done_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      );
+      CREATE TABLE goal_moves (
+        id TEXT PRIMARY KEY NOT NULL,
+        goal_id TEXT NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+        amount_kurus INTEGER NOT NULL CHECK (amount_kurus <> 0),
+        date TEXT NOT NULL CHECK (length(date) = 10),
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      );
+      CREATE INDEX goal_moves_goal ON goal_moves(goal_id);
+      PRAGMA user_version = 14;
+      COMMIT;
+    `);
+    version = 14;
   }
   await db.execAsync(`PRAGMA user_version = ${version}`);
 }

@@ -12,8 +12,8 @@ import { formatKurus, percentAccusative, spentByCategory, stateOf, type Budget, 
 import { cardCycle, dateInMonth, type CardInfo } from './card.ts';
 import { shiftDay, type LedgerTx } from './ledger.ts';
 
-export type ReminderPrefs = { payments: boolean; statement: boolean; daily: boolean; budget: boolean };
-export const DEFAULT_PREFS: ReminderPrefs = { payments: true, statement: true, daily: true, budget: true };
+export type ReminderPrefs = { payments: boolean; statement: boolean; daily: boolean; budget: boolean; payday?: boolean };
+export const DEFAULT_PREFS: ReminderPrefs = { payments: true, statement: true, daily: true, budget: true, payday: true };
 
 export type Reminder = { id: string; date: string; hour: number; minute: number; title: string; body: string };
 
@@ -32,9 +32,11 @@ export type PlanInput = {
   today: string;
   /** Gece yarısından beri geçen dakika, yerel. Bugünün geçmiş saatleri planlanmaz. */
   nowMinutes: number;
+  /** Maaş günleri (planı yapılmamış bu dönemin başı ve bir sonraki); sabah "planını yap" hatırlatması. */
+  paydays?: string[];
 };
 
-export function planReminders({ cards, txs, prefs, hideAmounts, today, nowMinutes }: PlanInput): Reminder[] {
+export function planReminders({ cards, txs, prefs, hideAmounts, today, nowMinutes, paydays = [] }: PlanInput): Reminder[] {
   const out: Reminder[] = [];
   const future = (date: string, hour: number) => date > today || (date === today && hour * 60 > nowMinutes);
   const add = (r: Reminder) => {
@@ -82,6 +84,19 @@ export function planReminders({ cards, txs, prefs, hideAmounts, today, nowMinute
           body: `${c.name} kartının hesap kesimi yarın.${spent ? ` Bu dönemde şu ana kadar ${money(cycle.periodSpendKurus)} harcandı.` : ''}`,
         });
       }
+    }
+  }
+
+  if (prefs.payday) {
+    for (const date of new Set(paydays)) {
+      add({
+        id: `maas-${date}`,
+        date,
+        hour: CARD_HOUR,
+        minute: 0,
+        title: 'Bugün maaş günü',
+        body: 'Bu ayın planını bir dakikada yap: sabit giderler, birikim ve günlük harcama hakkın.',
+      });
     }
   }
 

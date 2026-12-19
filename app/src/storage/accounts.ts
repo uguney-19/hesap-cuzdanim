@@ -59,6 +59,7 @@ export async function deleteAccount(db: SQLiteDatabase, id: string): Promise<voi
   await db.withTransactionAsync(async () => {
     await db.runAsync('DELETE FROM transactions WHERE account_id = ? OR to_account_id = ?', id, id);
     await db.runAsync('DELETE FROM recurring WHERE account_id = ?', id);
+    await db.runAsync('UPDATE goals SET account_id = NULL WHERE account_id = ?', id);
     await db.runAsync('DELETE FROM accounts WHERE id = ?', id);
   });
 }

@@ -13,6 +13,10 @@ export type Settings = {
   netIncludesCards: boolean;
   /** Ekran görüntüsü ve ekran kaydı engellensin; son uygulamalar listesinde de içerik görünmez (Android FLAG_SECURE). */
   blockScreenshots: boolean;
+  /** Maaş günü (1-31); 0 = otomatik (düzenli maaştan ya da geçmiş maaşlardan bulunur). */
+  payday: number;
+  /** Maaş günü sabahı "planını yap" hatırlatması. */
+  notifyPayday: boolean;
 };
 
 export const AUTO_LOCK_OPTIONS = [0, 1, 5, 15] as const;
@@ -26,6 +30,8 @@ export const DEFAULT_SETTINGS: Settings = {
   autoLockMin: 5,
   netIncludesCards: true,
   blockScreenshots: false,
+  payday: 0,
+  notifyPayday: true,
 };
 
 export async function loadSettings(db: SQLiteDatabase): Promise<Settings> {
@@ -55,8 +61,9 @@ export async function saveSetting<K extends keyof Settings>(db: SQLiteDatabase, 
 /**
  * `prices`: altın/döviz/fon fiyat önbelleği (JSON, bkz. assets.ts PriceCache).
  * `priceMonths`: ay ay son görülen fiyatlar ("Paranın gerçek değeri" için, bkz. real-value.ts PriceMonths).
+ * `periodPlan`: maaş günü ekranında kaydedilen dönem planı (JSON, bkz. plan.ts PeriodPlan).
  */
-export type MetaKey = 'lastBackupAt' | 'backupSnoozeUntil' | 'prices' | 'priceMonths';
+export type MetaKey = 'lastBackupAt' | 'backupSnoozeUntil' | 'prices' | 'priceMonths' | 'periodPlan';
 
 export async function loadMeta(db: SQLiteDatabase, key: MetaKey): Promise<string | null> {
   return (await db.getFirstAsync<{ value: string }>('SELECT value FROM settings WHERE key = ?', key))?.value ?? null;

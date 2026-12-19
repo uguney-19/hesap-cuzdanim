@@ -23,12 +23,15 @@ import { clearPin, getBiometricPref, hasPin, resetFailures, savePin, setBiometri
 import { isStale, priceMap, readPriceCache, rollPrices, type PriceCache } from '@/lib/assets';
 import { fetchPrices } from '@/prices/fetch';
 import { readPriceMonths, recordPriceMonth, type PriceMonths } from '@/lib/real-value';
+import { deleteGoal, deleteGoalMove, insertGoal, insertGoalMoves, listGoalMoves, listGoals, updateGoal, type Goal, type GoalInput, type GoalMove } from '@/storage/goals';
+import { detectPayday, payPeriod, readPeriodPlan, type PeriodPlan } from '@/lib/plan';
 import { DEFAULT_SETTINGS, loadMeta, loadSettings, saveMeta, saveSetting, type Settings } from '@/storage/settings';
 
 export type { Account, AccountType } from '@/storage/accounts';
 export type { Transaction } from '@/storage/transactions';
 export type { RecurringRule } from '@/storage/recurring';
 export type { Budget } from '@/storage/budgets';
+export type { Goal, GoalMove } from '@/storage/goals';
 
 /**
  * Uygulamanın kendi açtığı dış ekranlarda (dosya seçici, paylaşım, bildirim izni, telefon ayarları)
@@ -116,6 +119,17 @@ type Ctx = {
    * `codes`: henüz hesabı olmayan varlıklar da (hesap eklerken güncel değeri göstermek için).
    */
   refreshPrices: (opts?: { force?: boolean; codes?: string[] }) => Promise<void>;
+  /** Birikim hedefleri ve elle eklenen/çıkarılan tutarları (en yenisi önce). */
+  goals: Goal[];
+  goalMoves: GoalMove[];
+  addGoal: (g: GoalInput) => Promise<Goal | null>;
+  updateGoal: (g: Goal) => Promise<void>;
+  deleteGoal: (id: string) => Promise<void>;
+  addGoalMoves: (moves: { goalId: string; amountKurus: number; date: string }[]) => Promise<void>;
+  deleteGoalMove: (id: string) => Promise<void>;
+  /** Maaş günü ekranında kaydedilen dönem planı (birikim tutarı). */
+  periodPlan: PeriodPlan | null;
+  savePeriodPlan: (p: PeriodPlan) => Promise<void>;
 };
 
 const AppStateContext = createContext<Ctx | null>(null);
@@ -142,6 +156,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [priceMonths, setPriceMonths] = useState<PriceMonths>({});
   const priceMonthsRef = useRef(priceMonths);
   const priceBusy = useRef(false);
+  const [goals, setGoals] = useState<Goal[]>([]);
+  const [goalMoves, setGoalMoves] = useState<GoalMove[]>([]);
+  const [periodPlan, setPeriodPlan] = useState<PeriodPlan | null>(null);
   useEffect(() => setCategoryRegistry(customCategories), [customCategories]);
   // Ekran görüntüsü engeli: ayar veritabanından yüklenince (kilit açılınca) uygulanır.
   useEffect(() => setSecureWindow(settings.blockScreenshots), [settings.blockScreenshots]);
@@ -192,6 +209,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           setTransactions([]);
           setRecurring([]);
           setBudgets([]);
+          setGoals([]);
+          setGoalMoves([]);
         }
       }
     });
@@ -203,18 +222,33 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     if (status !== 'unlocked') return;
     const t = setTimeout(() => {
       const now = new Date();
+      const today = localDate(now);
+      const pay = detectPayday(settings.payday, recurring, transactions, today);
+      const paydays: string[] = [];
+      if (pay.day) {
+        const period = payPeriod(pay.day, today, transactions);
+        if (periodPlan?.start !== period.start) paydays.push(period.start);
+        paydays.push(period.next);
+      }
       const plan = planReminders({
         cards: accounts.filter((a) => a.type === 'kart'),
         txs: transactions,
-        prefs: { payments: settings.notifyPayments, statement: settings.notifyStatement, daily: settings.notifyDaily, budget: settings.notifyBudget },
+        prefs: {
+          payments: settings.notifyPayments,
+          statement: settings.notifyStatement,
+          daily: settings.notifyDaily,
+          budget: settings.notifyBudget,
+          payday: settings.notifyPayday,
+        },
         hideAmounts: settings.hideAmounts,
-        today: localDate(now),
+        today,
         nowMinutes: now.getHours() * 60 + now.getMinutes(),
+        paydays,
       });
       syncReminders(plan).catch((e) => console.warn('[Akçe] bildirimler kurulamadı', e));
     }, 800);
     return () => clearTimeout(t);
-  }, [status, accounts, transactions, settings]);
+  }, [status, accounts, transactions, settings, recurring, periodPlan]);
 
   const loadData = useCallback(async () => {
     if (!db) return;
@@ -234,6 +268,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     const months = readPriceMonths(await loadMeta(db, 'priceMonths'));
     priceMonthsRef.current = months;
     setPriceMonths(months);
+    setGoals(await listGoals(db));
+    setGoalMoves(await listGoalMoves(db));
+    setPeriodPlan(readPeriodPlan(await loadMeta(db, 'periodPlan')));
   }, [db]);
 
   // Altın/döviz fiyatları: yalnızca varlık hesabı varken ve önbellek eskiyse ağa çıkılır.
@@ -328,6 +365,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       await deleteAccount(db, id);
       setTransactions((prev) => prev.filter((t) => t.accountId !== id && t.toAccountId !== id));
       setRecurring((prev) => prev.filter((r) => r.accountId !== id));
+      setGoals((prev) => prev.map((g) => (g.accountId === id ? { ...g, accountId: null } : g)));
       setAccounts((prev) => prev.filter((a) => a.id !== id));
     },
     addTransaction: async (tx, opts) => {
@@ -432,6 +470,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       setPriceCache(priceCacheRef.current);
       priceMonthsRef.current = {};
       setPriceMonths({});
+      setGoals([]);
+      setGoalMoves([]);
+      setPeriodPlan(null);
       // Yeni, boş ve yeni anahtarla şifreli veritabanı.
       const opened = await openDb();
       setDb(opened.db);
@@ -487,6 +528,41 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     pricesLoading,
     pricesError,
     refreshPrices,
+    goals,
+    goalMoves,
+    addGoal: async (g) => {
+      if (!db) return null;
+      const saved = await insertGoal(db, g);
+      setGoals((prev) => [...prev, saved]);
+      return saved;
+    },
+    updateGoal: async (g) => {
+      if (!db) return;
+      await updateGoal(db, g);
+      setGoals((prev) => prev.map((x) => (x.id === g.id ? g : x)));
+    },
+    deleteGoal: async (id) => {
+      if (!db) return;
+      await deleteGoal(db, id);
+      setGoals((prev) => prev.filter((x) => x.id !== id));
+      setGoalMoves((prev) => prev.filter((m) => m.goalId !== id));
+    },
+    addGoalMoves: async (moves) => {
+      if (!db) return;
+      const saved = await insertGoalMoves(db, moves);
+      setGoalMoves((prev) => [...saved.reverse(), ...prev]);
+    },
+    deleteGoalMove: async (id) => {
+      if (!db) return;
+      await deleteGoalMove(db, id);
+      setGoalMoves((prev) => prev.filter((m) => m.id !== id));
+    },
+    periodPlan,
+    savePeriodPlan: async (p) => {
+      if (!db) return;
+      await saveMeta(db, 'periodPlan', JSON.stringify(p));
+      setPeriodPlan(p);
+    },
   };
 
   return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;
