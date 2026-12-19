@@ -22,6 +22,7 @@ import { snoozeDate } from '@/lib/backup-reminder';
 import { clearPin, getBiometricPref, hasPin, resetFailures, savePin, setBiometricPref, verifyPin, type VerifyResult } from '@/storage/pin';
 import { isStale, priceMap, readPriceCache, rollPrices, type PriceCache } from '@/lib/assets';
 import { fetchPrices } from '@/prices/fetch';
+import { readPriceMonths, recordPriceMonth, type PriceMonths } from '@/lib/real-value';
 import { DEFAULT_SETTINGS, loadMeta, loadSettings, saveMeta, saveSetting, type Settings } from '@/storage/settings';
 
 export type { Account, AccountType } from '@/storage/accounts';
@@ -105,6 +106,8 @@ type Ctx = {
   /** Altın/döviz: varlık kodu → 1 birimin TL fiyatı (önbellekten; yoksa boş). */
   prices: PriceMap;
   priceCache: PriceCache;
+  /** Ay ay son görülen fiyatlar (geçmiş değerleme için; tablo dışında kalan aylar). */
+  priceMonths: PriceMonths;
   pricesLoading: boolean;
   /** Son yenileme denemesi başarısızsa ileti (eski fiyatlar gösterilmeye devam eder). */
   pricesError: string | null;
@@ -136,6 +139,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [pricesLoading, setPricesLoading] = useState(false);
   const [pricesError, setPricesError] = useState<string | null>(null);
   const priceCacheRef = useRef(priceCache);
+  const [priceMonths, setPriceMonths] = useState<PriceMonths>({});
+  const priceMonthsRef = useRef(priceMonths);
   const priceBusy = useRef(false);
   useEffect(() => setCategoryRegistry(customCategories), [customCategories]);
   // Ekran görüntüsü engeli: ayar veritabanından yüklenince (kilit açılınca) uygulanır.
@@ -226,6 +231,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     const cache = readPriceCache(await loadMeta(db, 'prices'));
     priceCacheRef.current = cache;
     setPriceCache(cache);
+    const months = readPriceMonths(await loadMeta(db, 'priceMonths'));
+    priceMonthsRef.current = months;
+    setPriceMonths(months);
   }, [db]);
 
   // Altın/döviz fiyatları: yalnızca varlık hesabı varken ve önbellek eskiyse ağa çıkılır.
@@ -247,6 +255,10 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           priceCacheRef.current = next;
           setPriceCache(next);
           await saveMeta(db, 'prices', JSON.stringify(next));
+          const months = recordPriceMonth(priceMonthsRef.current, fresh, localDate(new Date(fresh.at)));
+          priceMonthsRef.current = months;
+          setPriceMonths(months);
+          await saveMeta(db, 'priceMonths', JSON.stringify(months));
         }
         setPricesError(null);
       } catch (e) {
@@ -418,6 +430,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       setCustomCategories([]);
       priceCacheRef.current = { raw: null, prev: null };
       setPriceCache(priceCacheRef.current);
+      priceMonthsRef.current = {};
+      setPriceMonths({});
       // Yeni, boş ve yeni anahtarla şifreli veritabanı.
       const opened = await openDb();
       setDb(opened.db);
@@ -469,6 +483,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     },
     prices: priceMap(priceCache.raw),
     priceCache,
+    priceMonths,
     pricesLoading,
     pricesError,
     refreshPrices,

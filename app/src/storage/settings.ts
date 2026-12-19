@@ -52,8 +52,11 @@ export async function saveSetting<K extends keyof Settings>(db: SQLiteDatabase, 
 }
 
 /** Açık/kapalı olmayan küçük kayıtlar (son yedek zamanı gibi); aynı tabloda. */
-/** `prices`: altın/döviz/fon fiyat önbelleği (JSON, bkz. assets.ts PriceCache). */
-export type MetaKey = 'lastBackupAt' | 'backupSnoozeUntil' | 'prices';
+/**
+ * `prices`: altın/döviz/fon fiyat önbelleği (JSON, bkz. assets.ts PriceCache).
+ * `priceMonths`: ay ay son görülen fiyatlar ("Paranın gerçek değeri" için, bkz. real-value.ts PriceMonths).
+ */
+export type MetaKey = 'lastBackupAt' | 'backupSnoozeUntil' | 'prices' | 'priceMonths';
 
 export async function loadMeta(db: SQLiteDatabase, key: MetaKey): Promise<string | null> {
   return (await db.getFirstAsync<{ value: string }>('SELECT value FROM settings WHERE key = ?', key))?.value ?? null;

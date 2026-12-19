@@ -69,6 +69,7 @@ function Gate({ fontsReady }: { fontsReady: boolean }) {
       <Stack.Screen name="duzenli/[id]" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="butce" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="raporlar" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="gercek-deger" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="ayarlar" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="premium" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="pin-degistir" options={{ animation: 'slide_from_right' }} />

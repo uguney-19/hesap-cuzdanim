@@ -17,6 +17,7 @@ import { summarize, type BudgetState } from '@/lib/budget';
 import { bestCardToday, cardCycle, daysBetween, relativeDays } from '@/lib/card';
 import { localDate, longDate, monthKey, monthName, monthTotals, newestFirst, worth } from '@/lib/ledger';
 import { useMoney } from '@/hooks/use-money';
+import { cashErosion, latestAnnualCpi } from '@/lib/real-value';
 import { useAppState } from '@/state/app-state';
 import { backupReminder, backupReminderText } from '@/lib/backup-reminder';
 
@@ -75,6 +76,8 @@ export default function AnaSayfa() {
   let i = 0;
 
   const budget = budgets.length > 0 ? summarize(budgets, transactions, month, today) : null;
+  const erosion = accounts.length > 0 ? cashErosion(accounts, transactions, today) : null;
+  const annualCpi = latestAnnualCpi().rate;
   const backupDue = backupReminder(today, transactions.length, lastBackupAt, backupSnoozeUntil);
 
   return (
@@ -162,6 +165,31 @@ export default function AnaSayfa() {
                 <AppText style={styles.reviewSub}>Bir yılda kazandığın, biriktirdiğin, en çok harcadığın yer.</AppText>
               </View>
               <LineIcon d={IconPaths.sag} size={18} color={Gold.light} />
+            </PressScale>
+          </Rise>
+        )}
+
+        {accounts.length > 0 && (
+          <Rise i={i++}>
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel="Paranın gerçek değeri. Aç"
+              onPress={() => router.push('/gercek-deger')}
+              style={[styles.review, styles.real]}>
+              <Gradient from="#2A1517" to="#121826" />
+              <Glow color={Colors.expense} x="95%" y="0%" r="80%" opacity={0.22} />
+              <View style={[styles.reviewIcon, { backgroundColor: alpha(Colors.expense, 0.14) }]}>
+                <LineIcon d={IconPaths.azalis} size={22} color={Colors.expense} strokeWidth={1.8} />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <AppText style={styles.reviewTitle}>Paranın gerçek değeri</AppText>
+                <AppText style={styles.reviewSub}>
+                  {erosion
+                    ? `Banka ve nakitteki ${tl(erosion.cashKurus)}, faiz getirmiyorsa ayda yaklaşık ${tl(erosion.monthlyKurus)} eriyor.`
+                    : `Fiyatlar bir yılda %${(annualCpi * 100).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} arttı. Birikimin yetişti mi?`}
+                </AppText>
+              </View>
+              <LineIcon d={IconPaths.sag} size={18} color={Colors.textSecondary} />
             </PressScale>
           </Rise>
         )}
@@ -403,6 +431,7 @@ const styles = StyleSheet.create({
   pill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, height: 26, borderRadius: 13 },
   pillText: { fontFamily: Fonts.bold, fontSize: 12, fontVariant: ['tabular-nums'] },
   review: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, borderRadius: Radius.card, overflow: 'hidden', borderWidth: 1, borderColor: alpha(Gold.light, 0.35) },
+  real: { borderColor: alpha(Colors.expense, 0.3) },
   reviewIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: alpha(Gold.light, 0.14), alignItems: 'center', justifyContent: 'center' },
   reviewTitle: { fontFamily: Fonts.extrabold, fontSize: 17, color: Colors.text },
   reviewSub: { fontSize: 13, lineHeight: 18, color: alpha('#F2EFE8', 0.75) },

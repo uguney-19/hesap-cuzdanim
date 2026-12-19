@@ -63,9 +63,11 @@ Teklifi etkinleştir. Google, denemeyi yalnızca uygun kişilere gösterir; daha
 | Ana ekran aracı: bu ayın harcaması, bütçede kalan, sıradaki ödeme, hızlı ekle | "Premium ile açılır" yazar ("+" çalışır) | ✓ |
 | Altın, döviz ve yatırım fonu: miktar, güncel fiyat ve değer, net duruma katılır | ✓ | ✓ |
 | Altın, döviz ve yatırım fonu: alış maliyeti, kâr/zarar, satışlardan kâr | "Premium" satırı | ✓ |
+| Paranın gerçek değeri: yıllık enflasyon, banka ve nakdin aylık/yıllık erimesi (ana sayfa kartı) | ✓ | ✓ |
+| Paranın gerçek değeri: birikimin enflasyonla (bu yıl, son 12 ay, başından beri), "aynı para altında/dolarda olsaydı", harcama ve gelirin fiyatlarla karşılaştırması | Kilit kartı + soluk önizleme | ✓ |
 | Yakında: Drive'a otomatik yedek | | ✓ |
 
-Google Play yoksa ya da fiyatlar alınamıyorsa (internet yok, ürün henüz yayında değil) Son 12 ay, ana ekran aracı ve altın/döviz/fon kâr/zararı herkese açık
+Google Play yoksa ya da fiyatlar alınamıyorsa (internet yok, ürün henüz yayında değil) Son 12 ay, ana ekran aracı, altın/döviz/fon kâr/zararı ve paranın gerçek değeri herkese açık
 görünür; kimse ödeyemeyeceği bir şey için engellenmez.
 
 

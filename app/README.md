@@ -96,6 +96,16 @@ Kontroller: `npx tsc --noEmit`, `npx expo lint`, `npx expo-doctor`.
 - Kâr/zarar ortalama maliyetle: alışta miktar ve maliyet eklenir, satışta çıkan miktar ortalama maliyetinden düşer, aradaki fark "satışlardan kâr/zarar" olur. Hesaplar'da miktar ve yüzde, hesap ayrıntısında maliyet ve tutar. Kâr/zarar Premium (Play yoksa herkese açık); miktar, fiyat ve değer ücretsiz.
 - "Tutarları gizle" açıkken miktarlar da gizlenir; birim fiyatlar herkese açık bilgi olduğu için görünür.
 
+### Paranın gerçek değeri (`src/lib/real-value.ts`, `src/lib/market-history.ts`, `src/app/gercek-deger.tsx`)
+
+- Ana sayfada kart (hesap varsa): banka ve nakitteki artı bakiyenin, son açıklanan yıllık enflasyonla ayda ve yılda ne kadar alım gücü kaybedeceği ("faiz getirmiyorsa"). Ücretsiz.
+- Ekran: yıllık enflasyon ve nakdin erimesi (ücretsiz); birikimin enflasyonla karşılaştırması, "aynı para gram altında / dolarda / faizsiz TL'de olsaydı", son üç tam ayın harcaması ve geliri geçen yılın aynı aylarına ve TÜFE'ye göre (Premium; Play yoksa herkese açık).
+- Dönemler: bu yıl, son 12 ay, başından beri (kayıtların başladığı günden). Kayıtlara sığmayan dönem gösterilmez; 28 günden kısa geçmişte karşılaştırma yok.
+- Yöntem: başlangıçtaki net durum o günün fiyatlarıyla, bugünkü güncel fiyatla değerlenir. Dönem içinde eklenen para (fiyatsız net durumun ay ay değişimi = gelir − gider) ayın ortasında eklenmiş sayılır. "Alım gücünü korumak için gereken" = başlangıç ve eklenen her para, eklendiği günden bugüne TÜFE ile büyütülmüş. Gerçek kazanç/kayıp = bugün − gereken. Altın/dolar senaryosu aynı paraları o günün fiyatından alıp bugünkü fiyatla değerler.
+- Veri: `market-history.ts` 2018'den bu yana TÜFE aylık değişimi (TÜİK, TCMB "Tüketici Fiyatları" tablosu) ve ay sonu kurları (TCMB kur arşivi, döviz alış), altın/gümüş ons fiyatı (USD, ay sonu). `python3 scripts/market-history.py --fetch` TÜFE ve kurları TCMB'den yeniler; ons fiyatları `scripts/data/metals.json`'a elle eklenir. Tutarlılık denetimi: 12 aylık değişimlerin çarpımı açıklanan yıllık değişimle 0,35 puan içinde olmalı. Her sürümde güncellenmeli.
+- Açıklanmamış aylar son üç ayın ortalamasıyla tahmin edilir ve "tahmini" yazılır. Tablodan sonraki aylar için uygulama gördüğü fiyatları ay ay kaydeder (`settings.priceMonths`, son 36 ay); aralar logaritmik ara değerle. Fonların geçmiş fiyatı yalnızca bu kayıttan bilinir; yoksa başlangıçta TL defteriyle sayılır.
+- Ekran açılınca güncel altın ve dolar fiyatı istenir (yalnızca 15 dakikadan eskiyse); istekte kullanıcıya ait bilgi yoktur. Hesaplar cihazda.
+
 ### Yılın özeti (`src/lib/insights.ts`, `src/app/yil-ozeti.tsx`)
 
 - Aralık ayında o yıl, Ocak ayında geçen yıl için ana sayfada "… özetin hazır" kartı çıkar; yılda en az 30 işlem gerekir. Ücretsiz.

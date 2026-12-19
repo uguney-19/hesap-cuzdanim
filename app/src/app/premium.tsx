@@ -17,6 +17,7 @@ const FEATURES = [
   { title: 'Son 12 ay raporu', sub: 'Net durumunun bir yıllık seyri, ay ay gelir ve gider, birikim oranın.' },
   { title: 'Ana ekran aracı', sub: 'Bu ayın harcaması, bütçende kalan ve sıradaki ödeme; uygulamayı açmadan.' },
   { title: 'Altın, döviz ve fonda kâr/zarar', sub: 'Alış maliyetin, ortalama maliyet ve bugünkü fiyatla kâr/zararın; satışlardan elde ettiğin.' },
+  { title: 'Paranın gerçek değeri', sub: 'Birikimin enflasyonu yendi mi; aynı para altında ya da dolarda olsaydı ne olurdu; gelirin fiyatlara yetişiyor mu.' },
   { title: 'Gelecek her Premium özelliği', sub: 'Aşağıdakiler geldikçe aboneliğine eklenir, fiyat değişmez.' },
   { title: 'Akçe’nin gelişmesine destek', sub: 'Reklam yok, verilerin satılmaz. Uygulama abonelerle ayakta durur.' },
 ];
